@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Newest migration in the repository: every migrated database must end there.
+expected_version=$(ls "$(dirname "$0")/../migrations" | grep -oE "^[0-9]+" | sort -n | tail -1 | sed "s/^0*//")
+
 # Git Bash otherwise rewrites container paths such as /tmp/rcard.dump into
 # Windows host paths before invoking the Docker CLI. Linux runners ignore it.
 export MSYS_NO_PATHCONV=1
@@ -134,17 +137,19 @@ fi
 
 migration_version="$(docker exec "${database_container}" psql -At -U "${database_user}" -d "${database_name}" -c 'SELECT version FROM schema_migrations')"
 migration_dirty="$(docker exec "${database_container}" psql -At -U "${database_user}" -d "${database_name}" -c 'SELECT dirty FROM schema_migrations')"
-if [[ "${migration_version}" != "41" || "${migration_dirty}" != "f" ]]; then
+if [[ "${migration_version}" != "${expected_version}" || "${migration_dirty}" != "f" ]]; then
   echo "unexpected migration state: version=${migration_version}, dirty=${migration_dirty}" >&2
   exit 1
 fi
 
 # Reproduce a legacy installation whose migration ledger reached version 27
 # even though card metadata, price, and catalog objects were absent. Restarting
-# the application must apply migrations 28-41 and pass runtime schema validation.
+# the application must apply migrations 28-${expected_version} and pass runtime schema validation.
 docker stop "${application_container}" >/dev/null
 docker exec "${database_container}" psql -v ON_ERROR_STOP=1 -U "${database_user}" -d "${database_name}" -c '
   ALTER TABLE cards
+    DROP COLUMN cache_printed_name,
+    DROP COLUMN cache_set_total,
     DROP COLUMN variant,
     DROP COLUMN change_24h,
     DROP COLUMN game,
@@ -195,7 +200,7 @@ fi
 
 migration_version="$(docker exec "${database_container}" psql -At -U "${database_user}" -d "${database_name}" -c 'SELECT version FROM schema_migrations')"
 migration_dirty="$(docker exec "${database_container}" psql -At -U "${database_user}" -d "${database_name}" -c 'SELECT dirty FROM schema_migrations')"
-if [[ "${migration_version}" != "41" || "${migration_dirty}" != "f" ]]; then
+if [[ "${migration_version}" != "${expected_version}" || "${migration_dirty}" != "f" ]]; then
   echo "schema reconciliation did not advance migration state: version=${migration_version}, dirty=${migration_dirty}" >&2
   exit 1
 fi
@@ -237,7 +242,7 @@ docker exec "${database_container}" createdb -U "${database_user}" rcard_restore
 docker exec "${database_container}" pg_restore -U "${database_user}" -d rcard_restore /tmp/rcard.dump
 
 restored_version="$(docker exec "${database_container}" psql -At -U "${database_user}" -d rcard_restore -c 'SELECT version FROM schema_migrations')"
-if [[ "${restored_version}" != "41" ]]; then
+if [[ "${restored_version}" != "${expected_version}" ]]; then
   echo "backup/restore migration mismatch: restored_version=${restored_version}" >&2
   exit 1
 fi
