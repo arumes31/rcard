@@ -71,7 +71,15 @@ static FIRST_LOAD: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new(
 
 /// Loads the cache once (startup warm-up); concurrent callers wait for the same load.
 pub async fn warm(db: &PgPool) -> Result<usize, sqlx::Error> {
-    FIRST_LOAD.get_or_try_init(|| async { reload(db).await.map(|_| ()) }).await?;
+    FIRST_LOAD
+        .get_or_try_init(|| async {
+            // A catalog reload may have filled the cache while this caller waited.
+            if CACHE.read().unwrap().is_none() {
+                reload(db).await?;
+            }
+            Ok::<_, sqlx::Error>(())
+        })
+        .await?;
     Ok(CACHE.read().unwrap().as_ref().map_or(0, |c| c.len()))
 }
 

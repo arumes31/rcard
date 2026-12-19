@@ -43,7 +43,8 @@ production host pulls that image (`dr-dnode01`).
 
 ## Rollback
 
-Production runs the Rust build since 2026-12-19. The last Go image is kept on
+Production runs the Rust build since 2026-12-19 (compose file `/mnt/sdb1/rcard/docker-compose.yml`
+on `dr-dnode01`; its service names still carry the old `pokget_` prefix). The last Go image is kept on
 `dr-dnode01` as `ghcr.io/arumes31/rcard:go-rollback`, with the database dump taken
 right before the switch at `/mnt/sdb1/rcard/backups/pre-rust-20261219.dump`.
 
