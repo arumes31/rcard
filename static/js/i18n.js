@@ -91,6 +91,8 @@
     "Please wait 5 minutes before resending": "Bitte warte vor dem erneuten Senden 5 Minuten",
     "Portfolio item not found": "Sammlungseintrag nicht gefunden",
     "Request timed out": "Zeitüberschreitung der Anfrage",
+    "Scan timed out": "Zeitüberschreitung beim Scan",
+    "Password changed. Please log in again.": "Passwort geändert. Bitte melde dich erneut an.",
     "Scan timed out while waiting for detector capacity": "Zeitüberschreitung beim Warten auf freie Erkennungskapazität",
     "Scan timed out; try a clearer image or another language": "Scan-Zeitüberschreitung. Versuche ein schärferes Bild oder eine andere Sprache",
     "Search must be 200 characters or fewer": "Die Suche darf höchstens 200 Zeichen lang sein",

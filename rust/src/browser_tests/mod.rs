@@ -77,17 +77,24 @@ pub fn chrome_path() -> Option<String> {
     {
         return Some(p);
     }
-    let candidates: &[&str] = if cfg!(windows) {
-        &[
+    if cfg!(windows) {
+        return [
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         ]
-    } else {
-        &["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"]
-    };
-    candidates.iter().find(|c| std::path::Path::new(c).exists()).map(|c| c.to_string())
+        .iter()
+        .find(|c| std::path::Path::new(c).exists())
+        .map(|c| c.to_string());
+    }
+    // exec.LookPath over PATH.
+    let path = std::env::var_os("PATH")?;
+    ["google-chrome", "chromium", "chromium-browser"]
+        .iter()
+        .flat_map(|name| std::env::split_paths(&path).map(move |dir| dir.join(name)))
+        .find(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// A headless browser with one tab (newHeadlessBrowserContext). Dropping it kills

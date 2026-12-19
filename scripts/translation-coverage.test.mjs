@@ -33,8 +33,9 @@ test('literal HTTP errors and notifications returned by handlers have German tra
   const files = fs.readdirSync('rust/src/handlers', { recursive: true }).filter(name => name.endsWith('.rs') && !/(^|[\\/])tests?([\\/.]|$)/.test(name));
   for (const file of files) {
     const source = fs.readFileSync('rust/src/handlers/' + file, 'utf8');
-    for (const match of source.matchAll(/http_error\(\s*[\w:]+,\s*("(?:\\.|[^"\\])*")|"(?:msg|Message)":\s*("(?:\\.|[^"\\])*")|\.set\("Message",\s*("(?:\\.|[^"\\])*")\)/g)) {
+    for (const match of source.matchAll(/(?:http_error\(\s*[\w:]+,|\b(?:bad|ise)\(|\(StatusCode::\w+,)\s*("(?:\\.|[^"\\])*")|"(?:msg|Message)":\s*("(?:\\.|[^"\\])*")|\.set\("Message",\s*("(?:\\.|[^"\\])*")\)/g)) {
       const text = JSON.parse(match[1] || match[2] || match[3]);
+      if (text.startsWith('{')) continue; // a JSON body, not a message
       if (!hasTranslation(text)) failures.push(`${file}: missing German response: ${text}`);
     }
   }

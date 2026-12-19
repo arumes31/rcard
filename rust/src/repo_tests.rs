@@ -535,3 +535,26 @@ fn matchers_follow_the_go_regexes() {
     assert_eq!(fixed_width(r#"class="w-[640px]""#).as_deref(), Some("w-[640px]"));
     assert_eq!(fixed_width(r#"class="w-[64px]""#), None);
 }
+
+// cmd/rcard/app_test.go: TestDeriveKey.
+#[test]
+fn derive_key_is_deterministic_and_purpose_bound() {
+    let key = crate::csrf::derive_key("master-key", "rcard:csrf:auth");
+    assert_eq!(key.len(), 32, "deriveKey length");
+    assert_eq!(key, crate::csrf::derive_key("master-key", "rcard:csrf:auth"), "deriveKey is not deterministic");
+    assert_ne!(key, crate::csrf::derive_key("master-key", "rcard:crypto:aes256"), "deriveKey returns the same key for different purposes");
+}
+
+// cmd/rcard/app_test.go: TestDetectBuildVersion.
+#[test]
+fn build_version_uses_the_tailwind_mtime_or_falls_back_to_1() {
+    let dir = std::env::temp_dir().join(format!("rcard-build-version-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(crate::build_version(&dir.to_string_lossy()), "1", "missing asset falls back to 1");
+    std::fs::create_dir_all(dir.join("css")).unwrap();
+    let css = dir.join("css").join("tailwind.css");
+    std::fs::write(&css, "/* css */").unwrap();
+    let want = std::fs::metadata(&css).unwrap().modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs().to_string();
+    assert_eq!(crate::build_version(&dir.to_string_lossy()), want, "uses asset modification time");
+    let _ = std::fs::remove_dir_all(&dir);
+}

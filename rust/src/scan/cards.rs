@@ -115,3 +115,16 @@ pub async fn snapshot(db: Option<&PgPool>) -> Arc<Vec<Card>> {
     }
     CACHE.read().unwrap().clone().unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests {
+    // cmd/rcard/app_test.go: TestWarmCardsCacheLoadsScanColumns. Startup must use the
+    // full loader: printed names, source ids and set totals feed localized matching and
+    // the printed-total sibling filter. (The row mapping runs against Postgres only.)
+    #[test]
+    fn loader_selects_scan_columns() {
+        for column in ["source_metadata->>'printed_name'", "source_card_id", "source_metadata->>'set_total'"] {
+            assert!(super::QUERY.contains(column), "card cache query lacks {column}");
+        }
+    }
+}
