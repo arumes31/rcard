@@ -65,18 +65,23 @@ pub async fn reload(db: &PgPool) -> Result<usize, sqlx::Error> {
     Ok(n)
 }
 
+/// First load shared by the startup warm-up and cold scans; a failed load leaves it unset so
+/// the next caller retries.
+static FIRST_LOAD: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+
+/// Loads the cache once (startup warm-up); concurrent callers wait for the same load.
+pub async fn warm(db: &PgPool) -> Result<usize, sqlx::Error> {
+    FIRST_LOAD.get_or_try_init(|| async { reload(db).await.map(|_| ()) }).await?;
+    Ok(CACHE.read().unwrap().as_ref().map_or(0, |c| c.len()))
+}
+
 /// The current snapshot, loading it on first use.
 pub async fn snapshot(db: Option<&PgPool>) -> Arc<Vec<Card>> {
     if let Some(c) = CACHE.read().unwrap().clone() {
         return c;
     }
-    // A load already in flight (startup warm-up) holds the lock: wait for it, then reuse its result.
-    drop(RELOAD.lock().await);
-    if let Some(c) = CACHE.read().unwrap().clone() {
-        return c;
-    }
     if let Some(db) = db
-        && let Err(e) = reload(db).await
+        && let Err(e) = warm(db).await
     {
         crate::log::error("Database: Failed to load cards cache", &[("error", &e.to_string())]);
     }

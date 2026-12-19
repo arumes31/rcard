@@ -47,14 +47,19 @@ Production runs the Rust build since 2026-12-19. The last Go image is kept on
 `dr-dnode01` as `ghcr.io/arumes31/rcard:go-rollback`, with the database dump taken
 right before the switch at `/mnt/sdb1/rcard/backups/pre-rust-20261219.dump`.
 
-- **To an earlier Rust image** (the normal case): set the compose image to that tag or
-  digest and `docker compose up -d pokget_app`. Every Rust migration is reversible.
-- **To Go:** the Go image knows migrations up to 41 only, and golang-migrate refuses to
-  start on a newer schema version. First revert the Rust-only migrations, newest first:
-  run each `migrations/0000NN_*.down.sql`
-  with `psql` inside `pokget_db`, then `UPDATE schema_migrations SET version = 41, dirty = false;`.
-  After that, point compose at `go-rollback` and start it. Rust-only migrations so far:
-  `000042_card_cache_columns` (drops two generated columns, no data loss).
+- **Any image predating a migration refuses to start on it** (the migrator reports "no
+  migration found for version N"). Before starting an older image, revert every migration
+  the old image does not ship, newest first:
+  1. `docker compose stop pokget_app` (compose service; the container is `rcard_app`), so
+     nothing writes while the schema changes.
+  2. For each newer version, newest first, run its down file and lower the version:
+     `docker exec -i pokget_db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+     < migrations/0000NN_*.down.sql`, then the same `psql` with
+     `-c "UPDATE schema_migrations SET version = <NN-1>, dirty = false"`.
+  3. Point compose at the old tag or digest and `docker compose up -d pokget_app`.
+- **To Go:** same steps down to version 41 (the last Go migration), then use the
+  `go-rollback` tag. Migrations added after the switch: `000042_card_cache_columns`
+  (drops two generated columns, no data loss).
 - **Restore the dump** only if data itself is damaged: it discards every write made
   since the switch.
 

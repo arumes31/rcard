@@ -72,17 +72,17 @@ async fn main() {
     let state = std::sync::Arc::new(app::Inner::new(cfg.clone(), Some(db.clone()), templates, build_version("static"), "static".into()));
     // Warm the card cache in the background so the server answers right away; a scan that
     // arrives first waits on the same reload lock instead of seeing an empty cache.
+    let mut supervisor = workers::Supervisor::new();
     {
         let pool = db.clone();
-        tokio::spawn(async move {
-            match scan::cards::reload(&pool).await {
+        supervisor.spawn(move |_| async move {
+            match scan::cards::warm(&pool).await {
                 Ok(n) => log::info("Database: Loaded cards into cache", &[("count", &n.to_string())]),
                 Err(e) => log::error("Database: Failed to load cards cache", &[("error", &e.to_string())]),
             }
         });
     }
 
-    let mut supervisor = workers::Supervisor::new();
     let worker_cancel = tokio_util::sync::CancellationToken::new();
     {
         let stop = worker_cancel.clone();
