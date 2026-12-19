@@ -1,8 +1,28 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/auth: session cookie handling, auth middleware, rate limits, the
 //! login failure limiter, trusted-proxy client addresses and bcrypt.
 use crate::{
     app::App,
-    session::{self, Session},
+    session::Session,
     web::{GoCookie, cookie, http_error, set_cookie},
 };
 use axum::{
@@ -15,7 +35,7 @@ use ipnet::IpNet;
 use std::{
     collections::{HashMap, VecDeque},
     net::IpAddr,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
@@ -134,13 +154,6 @@ pub async fn revoke_session(app: &App, headers: &HeaderMap) -> Result<(), sqlx::
         .execute(db)
         .await
         .map(|_| ())
-}
-
-pub fn redirect(status: StatusCode, to: &str) -> Response {
-    // http.Redirect: GET/HEAD get a small HTML body, other methods none.
-    let mut res = (status, [(header::LOCATION, to.to_string())]).into_response();
-    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
-    res
 }
 
 /// http.Redirect including its body for GET and HEAD.
@@ -439,7 +452,7 @@ fn trusted(ip: Option<IpAddr>, nets: &[IpNet]) -> bool {
 }
 
 fn header_ip(v: &str) -> Option<String> {
-    v.trim().parse::<IpAddr>().ok().map(|ip| go_ip_string(ip))
+    v.trim().parse::<IpAddr>().ok().map(go_ip_string)
 }
 
 /// net.IP.String: IPv4-mapped IPv6 prints as IPv4.
@@ -498,8 +511,6 @@ impl ProxyConfig {
         real
     }
 }
-
-pub type Shared<T> = Arc<T>;
 
 #[cfg(test)]
 mod tests {

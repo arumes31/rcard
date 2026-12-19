@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service image_decode.go, image_prepare.go and detection_claude_crops.go.
 use super::detect::DetectError;
 use super::goimg::{Img, Px, bild_lanczos, decode, decode_config};
@@ -364,11 +384,11 @@ pub fn prepare_scan_source(data: &[u8], src: Img, c: &PrepareConfig, max_dim: us
 pub fn encode_jpeg(src: &Img) -> Result<Vec<u8>, String> {
     let rgba = src.rgba_bytes();
     let mut rgb = Vec::with_capacity(src.w * src.h * 3);
-    for p in rgba.chunks_exact(4) {
+    for p in rgba.as_chunks::<4>().0 {
         // draw.Over of premultiplied src onto opaque white.
         let ia = 255 - p[3] as u32;
-        for k in 0..3 {
-            rgb.push((p[k] as u32 + (255 * ia + 127) / 255).min(255) as u8);
+        for &c in &p[..3] {
+            rgb.push((c as u32 + (255 * ia + 127) / 255).min(255) as u8);
         }
     }
     let mut out = Vec::new();

@@ -2,6 +2,9 @@
   'use strict';
   const german = {
     "Export CSV": "CSV exportieren",
+    "Scanner is busy; retry shortly": "Der Scanner ist ausgelastet; versuche es gleich erneut",
+    "Card scan requires multipart form data": "Der Kartenscan erfordert Multipart-Formulardaten",
+    "Not implemented": "Nicht implementiert",
     "Export vault as CSV": "Sammlung als CSV exportieren",
     "Master set progress": "Master-Set-Fortschritt",
     "sets tracked": "Sets erfasst",

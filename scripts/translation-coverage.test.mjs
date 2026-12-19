@@ -30,13 +30,15 @@ test('coverage guard rejects a new untranslated label, an unmarked label, and a 
 
 test('literal HTTP errors and notifications returned by handlers have German translations', () => {
   const failures = [];
-  for (const file of fs.readdirSync('internal/handlers').filter(name => name.endsWith('.go') && !name.endsWith('_test.go'))) {
-    const source = fs.readFileSync('internal/handlers/' + file, 'utf8');
-    for (const match of source.matchAll(/http\.Error\(w,\s*("(?:\\.|[^"\\])*")|"(?:msg|Message)":\s*("(?:\\.|[^"\\])*")/g)) {
-      const text = JSON.parse(match[1] || match[2]);
+  const files = fs.readdirSync('rust/src/handlers', { recursive: true }).filter(name => name.endsWith('.rs') && !/(^|[\\/])tests?([\\/.]|$)/.test(name));
+  for (const file of files) {
+    const source = fs.readFileSync('rust/src/handlers/' + file, 'utf8');
+    for (const match of source.matchAll(/http_error\(\s*[\w:]+,\s*("(?:\\.|[^"\\])*")|"(?:msg|Message)":\s*("(?:\\.|[^"\\])*")|\.set\("Message",\s*("(?:\\.|[^"\\])*")\)/g)) {
+      const text = JSON.parse(match[1] || match[2] || match[3]);
       if (!hasTranslation(text)) failures.push(`${file}: missing German response: ${text}`);
     }
   }
+  assert.ok(files.length > 0);
   assert.deepEqual(failures, [], failures.join('\n'));
 });
 

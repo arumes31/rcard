@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! A small model of Go's decoded image types and the exact pixel math of the Go
 //! libraries the scan uses (image/color, image/draw, nfnt/resize Bilinear, bild
 //! Lanczos), so perceptual hashes match the ones Go stored in `cards.phash`.
@@ -183,7 +203,7 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
     let (w, h) = (dynimg.width() as usize, dynimg.height() as usize);
     let ycc = |rgb: &[u8]| -> Px {
         let mut out = Vec::with_capacity(w * h * 3);
-        for p in rgb.chunks_exact(3) {
+        for p in rgb.as_chunks::<3>().0 {
             let (y, cb, cr) = rgb_to_ycbcr(p[0], p[1], p[2]);
             out.extend_from_slice(&[y, cb, cr]);
         }
@@ -192,7 +212,7 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
     let nrgba64 = |img: &image::DynamicImage| -> Px {
         let raw = img.to_rgba16().into_raw();
         let mut out = Vec::with_capacity(raw.len());
-        for p in raw.chunks_exact(4) {
+        for p in raw.as_chunks::<4>().0 {
             let a = p[3] as u32;
             out.extend_from_slice(&[(p[0] as u32 * a / 0xffff) as u16, (p[1] as u32 * a / 0xffff) as u16, (p[2] as u32 * a / 0xffff) as u16, p[3]]);
         }
@@ -205,10 +225,10 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
                 (0, false, false) => Px::Gray(dynimg.to_luma8().into_raw()),
                 (0, true, false) => Px::Wide(dynimg.to_luma16().into_raw().into_iter().flat_map(|y| [y, y, y, 0xffff]).collect()),
                 (2, false, false) => Px::Rgba(dynimg.to_rgba8().into_raw()),
-                (2, true, false) => Px::Wide(dynimg.to_rgb16().into_raw().chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 0xffff]).collect()),
+                (2, true, false) => Px::Wide(dynimg.to_rgb16().into_raw().as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 0xffff]).collect()),
                 (3, _, _) => {
                     let raw = dynimg.to_rgba8().into_raw();
-                    Px::Wide(raw.chunks_exact(4).flat_map(|p| nrgba_rgba(p[0], p[1], p[2], p[3]).map(|v| v as u16)).collect())
+                    Px::Wide(raw.as_chunks::<4>().0.iter().flat_map(|p| nrgba_rgba(p[0], p[1], p[2], p[3]).map(|v| v as u16)).collect())
                 }
                 (_, true, _) => nrgba64(&dynimg),
                 _ => Px::Nrgba(dynimg.to_rgba8().into_raw()),
@@ -226,7 +246,7 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
             } else if has(b"ALPH") {
                 let raw = dynimg.to_rgba8().into_raw();
                 Px::Wide(
-                    raw.chunks_exact(4)
+                    raw.as_chunks::<4>().0.iter()
                         .flat_map(|p| {
                             let (y, cb, cr) = rgb_to_ycbcr(p[0], p[1], p[2]);
                             let c = ycbcr_rgba(y, cb, cr);
@@ -245,11 +265,11 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
 
 // ---------- Go math.Sin (pure Go on amd64; libm can differ in the last bit) ----------
 
-const SIN: [f64; 6] = [1.58962301576546568060e-10, -2.50507477628578072866e-8, 2.75573136213857245213e-6, -1.98412698295895385996e-4, 8.33333333332211858878e-3, -1.66666666666666307295e-1];
-const COS: [f64; 6] = [-1.13585365213876817300e-11, 2.08757008419747316778e-9, -2.75573141792967388112e-7, 2.48015872888517045348e-5, -1.38888888888730564116e-3, 4.16666666666665929218e-2];
-const PI4A: f64 = 7.85398125648498535156e-1;
-const PI4B: f64 = 3.77489470793079817668e-8;
-const PI4C: f64 = 2.69515142907905952645e-15;
+const SIN: [f64; 6] = [1.589_623_015_765_465_6e-10, -2.505_074_776_285_780_7e-8, 2.755_731_362_138_572_2e-6, -1.984_126_982_958_954e-4, 8.333_333_333_322_118e-3, -1.666_666_666_666_663e-1];
+const COS: [f64; 6] = [-1.135_853_652_138_768_2e-11, 2.087_570_084_197_473e-9, -2.755_731_417_929_674e-7, 2.480_158_728_885_170_4e-5, -1.388_888_888_887_305_6e-3, 4.166_666_666_666_659_5e-2];
+const PI4A: f64 = 7.853_981_256_484_985e-1;
+const PI4B: f64 = 3.774_894_707_930_798e-8;
+const PI4C: f64 = 2.695_151_429_079_059_5e-15;
 /// The Go constant 4/Pi, rounded once.
 const FOUR_OVER_PI: f64 = 1.2732395447351626861510701069801148962756771659236515899813387524711743810738122807209104221300246876;
 

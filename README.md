@@ -44,12 +44,12 @@ PostgreSQL.
 
 | Layer | Technology |
 | :--- | :--- |
-| Server | Rust (edition 2024): axum, tokio, sqlx; static musl binaries. Sessions, CSRF cookies and templates stay compatible with the earlier Go server |
+| Server | Rust (edition 2024): axum, tokio, sqlx; static musl binaries. Sessions, CSRF cookies and templates stay compatible with the retired Go server |
 | Views | Server-rendered Go-`html/template`-compatible templates (`rust/src/gotmpl.rs`), HTMX 2.0 and Alpine 3.17, Tailwind CSS 4.3 |
 | Client | Vanilla JavaScript, installable PWA with a service worker; every asset is served locally |
 | Database | PostgreSQL 18, plain SQL migrations (golang-migrate compatible runner) |
 | Recognition | Claude Vision on the server, perceptual hashes (a bit-exact goimagehash port) as the tie-break |
-| Tooling | Node.js 26 for asset builds and JavaScript tests, chromedp for browser tests, Docker and GitHub Actions |
+| Tooling | Node.js 26 for asset builds and JavaScript tests, chromiumoxide (headless Chromium) for browser tests, Docker and GitHub Actions |
 
 ## 🧱 Project architecture
 
@@ -149,14 +149,16 @@ Install Rcard as an app to drop the browser bar:
 
 | Path | Responsibility |
 | :--- | :--- |
-| `cmd/rcard` | The server: routes, middleware wiring, workers, health endpoints. |
-| `cmd/catalog`, `cmd/pricegaps`, `cmd/scan_matrix`, `cmd/ui_scan_test` | Operator and verification tools: catalog sync, price coverage, detection accuracy, end-to-end scan. |
-| `internal/auth` | Middleware, hashing, rate limiting, session management. |
-| `internal/handlers` | HTMX-driven logic for dashboard, scan API and sharing. |
-| `internal/service` | Claude card detection, pHash tie-break, prices, LLM binder naming, mailer. |
-| `internal/catalog` | Versioned multi-TCG catalog, reference-image storage and fingerprints. |
-| `internal/worker` | Background catalog, image and price synchronization. |
-| `internal/db`, `migrations/` | Connection handling and SQL migrations. |
+| `rust/src/main.rs`, `routes.rs`, `server.rs` | The server: routes, middleware wiring, workers, health endpoints. |
+| `rust/src/bin/` | Operator and verification tools: `catalog` (catalog sync), `pricegaps` (price coverage), `scan_matrix` (detection accuracy), `ui_scan` (end-to-end scan through the web UI). |
+| `rust/src/auth.rs`, `session.rs`, `csrf.rs` | Middleware, hashing, rate limiting, sessions and CSRF. |
+| `rust/src/handlers/` | HTMX-driven logic for dashboard, scan API and sharing. |
+| `rust/src/scan/`, `service/`, `prices/` | Claude card detection, pHash tie-break, prices, LLM binder naming, mailer. |
+| `rust/src/catalog/` | Versioned multi-TCG catalog, reference-image storage and fingerprints. |
+| `rust/src/worker/`, `catalog_workers.rs` | Background catalog, image and price synchronization. |
+| `rust/src/db.rs`, `migrate.rs`, `migrations/` | Connection handling and SQL migrations. |
+| `rust/src/browser_tests/` | Rendered browser tests (headless Chromium). |
+| `rust/harness`, `rust/app-cases` | HTTP regression replay recorded from the retired Go app. |
 | `templates/`, `static/` | Views, JavaScript, CSS, fonts and the service worker. |
 | `scripts/` | Asset build, JavaScript tests, container smoke test, review helper. |
 
@@ -257,7 +259,7 @@ so short-window ETA is an estimate, not a stable completion promise.
 | Scryfall | Magic (incl. foil and etched) | USD, EUR |
 | TCGdex | Pokémon, per card (hourly backfill, not a bulk export) | Cardmarket EUR, TCGplayer USD |
 | YGOPRODeck | Yu-Gi-Oh! | USD, EUR |
-| TCGCSV | the TCGplayer categories in `internal/service/price_bulk.go` | USD |
+| TCGCSV | the TCGplayer categories in `rust/src/prices/categories.rs` | USD |
 
 EUR for TCGplayer-only cards comes from the daily ECB rate and is marked as estimated.
 Altered and Duel Masters have no marketplace with public prices. Bulk exports (Scryfall,
@@ -287,7 +289,7 @@ build needs them, so template escaping is the XSS defence. See
 
 1. Work on the `test` branch; never commit to `main`.
 2. Run the relevant suites locally (see [Testing](#-testing)), push, and open a pull request against `main`.
-3. Wait for a green pipeline: unit and race shards, browser tests, lint, `gosec`/`govulncheck`, JavaScript asset tests and the container smoke test.
+3. Wait for a green pipeline: Rust tests, browser tests, `cargo clippy`, `cargo audit`, JavaScript asset tests and the container smoke test.
 4. Request a review with `node scripts/coderabbit-review.mjs --pr <number> --wait` and fix blocking findings before merging.
 5. Merge with `gh pr merge <pr> --merge`. The `main` pipeline builds and publishes the image to GHCR; deploy that image and check `/health/ready`.
 
@@ -295,7 +297,7 @@ build needs them, so template escaping is the XSS defence. See
 
 ## 📏 Coding standards
 
-* Rust code passes `cargo test`; the Go reference code passes `gofmt` and `golangci-lint`; SQL always uses placeholders, and every query on a user-owned row binds `user_id`.
+* Rust code passes `cargo test` and `cargo clippy --all-targets -- -D warnings`; SQL always uses placeholders, and every query on a user-owned row binds `user_id`.
 * Templates rely on `html/template` escaping: no `template.HTML`, no `x-html`, no user text inside Alpine expressions.
 * Static assets are hosted locally and referenced with `?v={{ .BuildVersion }}`; a test fails otherwise.
 * User-visible strings are translatable: `data-i18n` in templates and a German entry in `static/js/i18n.js`.
@@ -307,10 +309,11 @@ build needs them, so template escaping is the XSS defence. See
 | Suite | Command |
 | :--- | :--- |
 | Rust unit tests | `cargo test --locked --manifest-path rust/Cargo.toml` |
-| Go/Rust parity replay (rust-anything) | see [rust/harness/README.md](rust/harness/README.md) |
-| Go reference tests | `go test -timeout=10m -count=1 ./...` |
-| Race detector | `go test -race -timeout=8m -count=1 ./internal/service` |
-| Browser (chromedp, needs `RCARD_CHROME_PATH`) | `go test -timeout=3m -count=1 -v ./cmd/ui_scan_test` |
+| Lint | `cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings` |
+| Dependency advisories | `cargo audit` (in `rust/`) |
+| Browser (headless Chromium, `RCARD_CHROME_PATH` or `chromium` on `PATH`) | `cargo test --locked --manifest-path rust/Cargo.toml browser_tests:: -- --ignored --test-threads=1` |
+| Live catalog providers (network) | `RCARD_CATALOG_SOURCE=tcgdex cargo test --locked --manifest-path rust/Cargo.toml default_providers_live -- --ignored` |
+| HTTP regression replay (rust-anything) | see [rust/harness/README.md](rust/harness/README.md) |
 | JavaScript, translations, asset build | `npm run build:static && npm run check:static && npm run test:static` |
 | Production container | `docker build -t rcard:verification . && bash scripts/container-smoke.sh rcard:verification` |
 | Price coverage gate | `./pricegaps -fail-under-usd 80 -fail-under-eur 80` (in the container) |
@@ -356,13 +359,14 @@ own bounded request budget; Ollama defaults to 128 output tokens. Keep the key i
 One captured image, end to end through the web UI:
 
 ```bash
-go run ./cmd/ui_scan_test --base-url http://localhost:18066 \
+cargo run --release --manifest-path rust/Cargo.toml --bin ui_scan -- \
+  --base-url http://localhost:18066 \
   --fixture <captured-card-image> \
   --expected-id <canonical-card-id> \
   --expected-name <exact-card-name>
 ```
 
-`go run ./cmd/scan_matrix -game pokemon -per 10 -seed <n> -json` samples
+`cargo run --release --manifest-path rust/Cargo.toml --bin scan_matrix -- -game pokemon -per 10 -seed <n> -json` samples
 random catalog cards per language and runs them through the Claude detector
 against the real catalog (it needs the server's `DB_*` and `CLAUDE_*`
 environment). In JSON output, non-exact rows include the text the model read
@@ -385,8 +389,8 @@ Run `npm run test:translations` to check translation behavior and coverage. Thes
 Issues and pull requests are welcome. Follow the [development workflow](#-development-workflow),
 add a test for new logic, keep new strings translatable, and update this README when
 behaviour changes. Good starting points for the house style are
-`internal/handlers/settings.go` (handler with validation and ownership checks),
-`internal/service/photo_store.go` (small service with path validation) and
+`rust/src/handlers/settings.rs` (handler with validation and ownership checks),
+`rust/src/service/photos.rs` (small service with path validation) and
 `scripts/scanner.test.cjs` (JavaScript spec). Report vulnerabilities privately as
 described in [SECURITY.md](SECURITY.md).
 

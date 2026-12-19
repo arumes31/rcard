@@ -1,7 +1,27 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Browser tests (the former Go chromedp suite cmd/ui_scan_test). They drive a real
 //! Chromium through chromiumoxide against the real templates and static files, served
 //! by the fixture routers below or by `routes::router`. All are `#[ignore]`d: run them
-//! with `cargo test --locked browser_tests:: -- --ignored` and Chromium installed
+//! with `cargo test --locked browser_tests:: -- --ignored --test-threads=1` and Chromium installed
 //! (`RCARD_CHROME_PATH`, or `chromium`/`google-chrome` on PATH). Without a browser the
 //! tests print a skip line and pass, like Go's t.Skip.
 #![allow(dead_code)]
@@ -70,7 +90,8 @@ pub fn chrome_path() -> Option<String> {
     candidates.iter().find(|c| std::path::Path::new(c).exists()).map(|c| c.to_string())
 }
 
-/// A headless browser with one tab (newHeadlessBrowserContext). Dropping it kills Chromium.
+/// A headless browser with one tab (newHeadlessBrowserContext). Dropping it kills
+/// Chromium (chromiumoxide spawns it with kill_on_drop).
 pub struct B {
     pub page: Page,
     browser: Browser,
@@ -115,13 +136,9 @@ async fn launch(path: &str) -> R<B> {
     let (browser, mut handler) = Browser::launch(config).await.map_err(|e| e.to_string())?;
     tokio::spawn(async move { while handler.next().await.is_some() {} });
     let page = browser.new_page("about:blank").await.map_err(|e| e.to_string())?;
+    // chromedp drives the browser's initial, focused tab; make this one the focused tab.
+    page.bring_to_front().await.map_err(|e| e.to_string())?;
     Ok(B { page, browser, _profile: profile })
-}
-
-impl Drop for B {
-    fn drop(&mut self) {
-        let _ = self.browser.kill();
-    }
 }
 
 fn e(err: impl std::fmt::Display) -> String {
@@ -146,10 +163,11 @@ impl B {
         self.browser.new_page("about:blank").await.map_err(e)
     }
 
-    /// chromedp.Navigate: loads the URL and waits for the load event.
+    /// chromedp.Navigate: loads the URL and waits for the load event (goto alone can
+    /// return before it, while deferred scripts such as Alpine are still starting).
     pub async fn navigate(&self, url: &str) -> R {
         self.page.goto(url).await.map_err(|err| format!("navigate {url}: {err}"))?;
-        Ok(())
+        self.poll("document.readyState === 'complete'").await.map_err(|err| format!("navigate {url}: {err}"))
     }
 
     pub async fn reload(&self) -> R {
@@ -237,11 +255,17 @@ impl B {
         Ok(())
     }
 
-    /// chromedp.Focus.
+    /// chromedp.Focus. Element::focus (DOM.focus) sometimes leaves focus on <body>, so
+    /// focus from JS and retry until the element holds it (Alpine may still settle).
     pub async fn focus(&self, sel: &str) -> R {
-        self.wait_ready(sel).await?;
-        self.element(sel).await?.focus().await.map_err(e)?;
-        Ok(())
+        self.poll(&format!("(() => {{ const el = document.querySelector({}); el?.focus(); return !!el && document.activeElement === el; }})()", js(sel)))
+            .await
+            .map_err(|err| format!("focus {sel}: {err}"))
+    }
+
+    /// Input.dispatchTouchEvent touchEnd with no touch points (see TouchEnd).
+    pub async fn touch_end(&self) -> R {
+        self.exec(TouchEnd { kind: "touchEnd", touch_points: [] }).await.map(|_| ())
     }
 
     /// chromedp.ScrollIntoView.
@@ -335,6 +359,27 @@ impl B {
     pub async fn exec<C: chromiumoxide::types::Command>(&self, cmd: C) -> R<C::Response> {
         Ok(self.page.execute(cmd).await.map_err(e)?.result)
     }
+}
+
+/// Input.dispatchTouchEvent touchEnd: CDP requires the empty touchPoints array, which
+/// chromiumoxide's generated params omit (an empty Vec is skipped), so Chromium
+/// rejects them with -32602.
+#[derive(serde::Serialize, Debug)]
+struct TouchEnd {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    #[serde(rename = "touchPoints")]
+    touch_points: [(); 0],
+}
+
+impl chromiumoxide::types::Method for TouchEnd {
+    fn identifier(&self) -> chromiumoxide::types::MethodId {
+        "Input.dispatchTouchEvent".into()
+    }
+}
+
+impl chromiumoxide::types::Command for TouchEnd {
+    type Response = serde_json::Value;
 }
 
 /// A JS string literal (Go's %q is close enough for selectors and test text).
