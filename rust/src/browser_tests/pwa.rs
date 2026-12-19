@@ -65,6 +65,12 @@ fn service_worker_install_update_and_offline_navigation() {
         let (version, failure) = (Arc::new(AtomicI32::new(0)), Arc::new(AtomicBool::new(false)));
         let server = serve_handler(service_worker_server(version.clone(), failure.clone())).await;
         let r: R<Vec<String>> = async {
+            // chromiumoxide auto-attaches with waitForDebuggerOnStart and then detaches from service
+            // workers; when the detach overtakes the resume the worker stays paused and never installs.
+            b.page
+                .execute(chromiumoxide::cdp::browser_protocol::target::SetAutoAttachParams::builder().auto_attach(true).flatten(true).wait_for_debugger_on_start(false).build().map_err(|e| e.to_string())?)
+                .await
+                .map_err(|e| e.to_string())?;
             b.navigate(&server.url).await?;
             b.poll_for("navigator.serviceWorker.ready.then(() => Boolean(navigator.serviceWorker.controller))", Duration::from_secs(20)).await?;
             b.run("window.__rcardCacheNames = []; caches.keys().then((names) => { window.__rcardCacheNames = names; })").await?;

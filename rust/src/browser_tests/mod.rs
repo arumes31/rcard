@@ -173,7 +173,11 @@ impl B {
     /// chromedp.Navigate: loads the URL and waits for the load event (goto alone can
     /// return before it, while deferred scripts such as Alpine are still starting).
     pub async fn navigate(&self, url: &str) -> R {
-        self.page.goto(url).await.map_err(|err| format!("navigate {url}: {err}"))?;
+        // Bounded: an unbounded goto would eat the whole test deadline without naming the step.
+        tokio::time::timeout(Duration::from_secs(20), self.page.goto(url))
+            .await
+            .map_err(|_| format!("navigate {url}: no load event within 20s"))?
+            .map_err(|err| format!("navigate {url}: {err}"))?;
         self.poll("document.readyState === 'complete'").await.map_err(|err| format!("navigate {url}: {err}"))
     }
 
@@ -205,7 +209,9 @@ impl B {
         let deadline = tokio::time::Instant::now() + timeout;
         let mut last;
         loop {
-            match self.eval_value(expr).await {
+            // Bounded by the remaining time: an awaited promise that never settles would hang here.
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now()).max(Duration::from_millis(100));
+            match tokio::time::timeout(left, self.eval_value(expr)).await.unwrap_or_else(|_| Err("evaluation did not settle".into())) {
                 Ok(v) if truthy(Some(&v)) => return Ok(v),
                 Ok(v) => last = v.to_string(),
                 Err(err) => last = err,
