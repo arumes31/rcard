@@ -41,6 +41,33 @@ production host pulls that image (`dr-dnode01`).
 5. Verify the deploy: `/health/ready` returns 204, container is `healthy` with
    `0 restarts`, `docker logs` shows no `level=ERROR` and no `status=5xx`.
 
+## Rollback
+
+Production runs the Rust build since 2026-12-19 (compose file `/mnt/sdb1/rcard/docker-compose.yml`
+on `dr-dnode01`; its service names still carry the old `pokget_` prefix). The last Go image is kept on
+`dr-dnode01` as `ghcr.io/arumes31/rcard:go-rollback`, with the database dump taken
+right before the switch at `/mnt/sdb1/rcard/backups/pre-rust-20261219.dump`.
+
+- **Any image predating a migration refuses to start on it** (the migrator reports "no
+  migration found for version N"). Before starting an older image, revert every migration
+  the old image does not ship, newest first:
+  1. `docker compose stop pokget_app` (compose service; the container is `rcard_app`), so
+     nothing writes while the schema changes.
+  2. For each newer version, newest first, run its down file and lower the version:
+     `docker exec -i pokget_db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+     < migrations/0000NN_*.down.sql`, then the same `psql` with
+     `-c "UPDATE schema_migrations SET version = <NN-1>, dirty = false"`.
+  3. Point compose at the old tag or digest and `docker compose up -d pokget_app`.
+- **To Go:** same steps down to version 41 (the last Go migration), then use the
+  `go-rollback` tag. Migrations added after the switch: `000042_card_cache_columns`
+  (drops two generated columns, no data loss).
+- **Restore the dump** only if data itself is damaged: it discards every write made
+  since the switch.
+
+Retire the Go image tag and the dump once the Rust build has run for a month without a
+rollback (after 2027-01-19): `docker image rm ghcr.io/arumes31/rcard:go-rollback` and
+delete the dump.
+
 ## Market prices
 
 Price coverage is measured, not assumed: `go run ./cmd/pricegaps` prints it per

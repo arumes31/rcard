@@ -1,5 +1,5 @@
 //! The in-memory card cache (Handler.MockCards, ReloadCardsOnly). Go fills it at
-//! startup and after catalog syncs; here the first scan loads it and
+//! startup and after catalog syncs; here startup warms it in the background and
 //! `reload` is public so the admin refresh and the catalog worker can call it.
 use crate::models::Card;
 use sqlx::{PgPool, Row};
@@ -14,8 +14,8 @@ const QUERY: &str = "SELECT id::text, name, set_name, COALESCE(price_usd, 0)::nu
 		COALESCE(image_url, ''), COALESCE(variant, ''), COALESCE(change_24h, 0)::float8, phash,
 		COALESCE(game, ''), COALESCE(language, ''), COALESCE(rarity, ''), COALESCE(set_code, ''),
 		COALESCE(collector_number, ''), catalog_active,
-		COALESCE(NULLIF(source_metadata->>'printed_name', ''), ''), COALESCE(source_card_id, ''),
-		COALESCE(substring(source_metadata->>'set_total' from '^[0-9]{1,5}$')::int, 0)
+		cache_printed_name, COALESCE(source_card_id, ''),
+		cache_set_total
 		FROM cards WHERE superseded_by_card_id IS NULL AND (source_id IS NULL OR catalog_active = TRUE)
 		AND source_id IS DISTINCT FROM 'claude'";
 
@@ -65,13 +65,31 @@ pub async fn reload(db: &PgPool) -> Result<usize, sqlx::Error> {
     Ok(n)
 }
 
+/// First load shared by the startup warm-up and cold scans; a failed load leaves it unset so
+/// the next caller retries.
+static FIRST_LOAD: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+
+/// Loads the cache once (startup warm-up); concurrent callers wait for the same load.
+pub async fn warm(db: &PgPool) -> Result<usize, sqlx::Error> {
+    FIRST_LOAD
+        .get_or_try_init(|| async {
+            // A catalog reload may have filled the cache while this caller waited.
+            if CACHE.read().unwrap().is_none() {
+                reload(db).await?;
+            }
+            Ok::<_, sqlx::Error>(())
+        })
+        .await?;
+    Ok(CACHE.read().unwrap().as_ref().map_or(0, |c| c.len()))
+}
+
 /// The current snapshot, loading it on first use.
 pub async fn snapshot(db: Option<&PgPool>) -> Arc<Vec<Card>> {
     if let Some(c) = CACHE.read().unwrap().clone() {
         return c;
     }
     if let Some(db) = db
-        && let Err(e) = reload(db).await
+        && let Err(e) = warm(db).await
     {
         crate::log::error("Database: Failed to load cards cache", &[("error", &e.to_string())]);
     }
