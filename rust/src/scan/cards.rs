@@ -123,7 +123,7 @@ mod tests {
     // the printed-total sibling filter. (The row mapping runs against Postgres only.)
     #[test]
     fn loader_selects_scan_columns() {
-        for column in ["source_metadata->>'printed_name'", "source_card_id", "source_metadata->>'set_total'"] {
+        for column in ["cache_printed_name", "source_card_id", "cache_set_total"] {
             assert!(super::QUERY.contains(column), "card cache query lacks {column}");
         }
     }
