@@ -1,0 +1,10 @@
+# cargo audit configuration (CI job `audit`).
+[advisories]
+# Lockfile-only: sqlx lists its MySQL (rsa) and SQLite (libsqlite3-sys) drivers in
+# Cargo.lock, but rcard enables only the postgres feature, so neither crate is
+# compiled (`cargo tree -i rsa` / `-i libsqlite3-sys` print nothing). Re-check when
+# sqlx's features change.
+ignore = [
+    "RUSTSEC-2023-0071", # rsa: Marvin attack
+    "RUSTSEC-2026-0459", # libsqlite3-sys: bundled SQLite CVE
+]

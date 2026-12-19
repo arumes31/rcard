@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! State-changing collection handlers: binders, portfolio items, heartbeat, cache refresh.
 use super::{
     parse, render,
@@ -363,11 +383,10 @@ pub async fn delete_item(State(app): State<App>, req: Request) -> Response {
     if let Err(e) = game::revoke_xp(Some(db), &uid, PORTFOLIO_ADD_XP).await {
         log::warn("Failed to revoke portfolio XP", &[("user_id", &uid), ("error", &e)]);
     }
-    if !stored_photo.is_empty() {
-        if let Err(e) = photos::global().remove(&stored_photo) {
+    if !stored_photo.is_empty()
+        && let Err(e) = photos::global().remove(&stored_photo) {
             log::warn("Failed to remove the card photo", &[("item_id", &item_id), ("error", &e)]);
         }
-    }
     audit::log(&app, &uid, "delete_portfolio_item", Some(json!({"item_id": item_id})));
     reply(StatusCode::OK, Some(r#"{"notify":{"msg":"Card removed from vault","type":"success"}}"#), TEXT, "Item deleted successfully!".into())
 }

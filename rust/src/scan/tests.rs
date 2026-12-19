@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Golden values produced by the Go code (internal/service in Docker, golang:1.27.5)
 //! for the same images: goimagehash.PerceptionHash of the decoded image ("raw")
 //! and of claudePreparedImageVariants' prepared source ("prepared").
@@ -82,7 +102,7 @@ fn band_geometry_matches_go() {
 fn lossy_hashes_stay_close_to_go() {
     for (name, data, raw, prepared) in [
         ("synth_q90.jpg", &include_bytes!("testdata/synth_q90.jpg")[..], -8863036791154931051i64, -3041571524891227179i64),
-        ("browser-furret.jpg", include_bytes!("../../../internal/service/testdata/browser-furret.jpg"), -1483147101039458939, -2131665417181813619),
+        ("browser-furret.jpg", include_bytes!("testdata/browser-furret.jpg"), -1483147101039458939, -2131665417181813619),
         ("botanical.webp", include_bytes!("../../../static/img/auth/botanical.webp"), -8020803913283177618, -8020803913283177618),
         ("logo-128.webp", include_bytes!("../../../static/img/logo-128.webp"), -2695363215045256359, -7669284289942488724),
     ] {
@@ -187,7 +207,7 @@ fn upright_test_card(w: usize, h: usize) -> Img {
 
 /// exifJPEG: quality-95 JPEG with an APP1 Exif segment carrying the orientation.
 fn exif_jpeg(img: &Img, orientation: u16) -> Vec<u8> {
-    let rgb: Vec<u8> = img.rgba_bytes().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let rgb: Vec<u8> = img.rgba_bytes().as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
     let mut raw = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut raw, 95).encode(&rgb, img.w as u32, img.h as u32, image::ExtendedColorType::Rgb8).unwrap();
     let mut tiff = b"MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00".to_vec();

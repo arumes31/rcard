@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service/price.go: the TCGplayer (headless Chromium) and Cardmarket
 //! (HTTP + HTML) scrapers behind the "*" price chain, and their helpers.
 use super::{Kind, PriceError, normalize_game, parse_price, query_escape};
@@ -91,6 +111,8 @@ pub fn tcgplayer_product(game: &str) -> Result<&'static str, String> {
 }
 
 /// applyConditionMultiplier (every PriceClient's ApplyMultiplier): None = the default table.
+/// No caller applies it today (as in Go); kept with its tests.
+#[cfg(test)]
 pub fn apply_condition_multiplier(price: f64, condition: &str, multipliers: Option<&[(&str, f64)]>) -> f64 {
     const DEFAULT: &[(&str, f64)] = &[("NM", 1.0), ("LP", 0.9), ("MP", 0.7), ("HP", 0.5), ("DMG", 0.3)];
     match multipliers.unwrap_or(DEFAULT).iter().find(|(c, _)| *c == condition) {

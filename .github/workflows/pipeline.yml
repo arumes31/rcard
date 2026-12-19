@@ -38,85 +38,17 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: service
-            packages: ./internal/service
-          - name: handlers-catalog
-            packages: ./internal/handlers ./internal/auth ./internal/middleware ./internal/catalog ./internal/catalog/source
-          - name: core-cmd
-            packages: ./internal/db ./internal/worker ./internal/config ./internal/errors ./internal/models ./internal/claudedetect ./cmd/rcard
-    name: test (${{ matrix.name }})
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Run Go tests
-        run: go test -timeout=10m -count=1 ${{ matrix.packages }}
-
-  race:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: service-detection
-            packages: ./internal/service
-            args: -run 'Test(Detection|Claude|Fingerprint|LLM|Matching)'
-          - name: service-core
-            packages: ./internal/service
-            args: -skip 'Test(Detection|Claude|Fingerprint|LLM|Matching)'
-          - name: catalog-workers
-            packages: ./internal/catalog ./internal/catalog/source ./internal/worker
-            args: ''
-          - name: handlers-auth
-            packages: ./internal/auth ./internal/handlers ./internal/middleware
-            args: ''
-          - name: database-main
-            packages: ./internal/db ./cmd/rcard
-            args: ''
-    name: race (${{ matrix.name }})
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Run bounded race shard
-        run: go test -race -timeout=8m -count=1 ${{ matrix.args }} ${{ matrix.packages }}
-
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Resolve Chrome
         shell: bash
         run: |
@@ -127,63 +59,43 @@ jobs:
           fi
           printf 'RCARD_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"
       - name: Run rendered mobile and service-worker tests
-        run: go test -timeout=3m -count=1 -v ./cmd/ui_scan_test
+        working-directory: rust
+        # Serial, like the Go suite: several tests assert animation timings.
+        run: cargo test --locked "browser_tests::" -- --ignored --test-threads=1
 
-  lint:
+  clippy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    container:
+      image: rust:1-bookworm
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        env:
-          CGO_ENABLED: "1"
-        with:
-          version: v2.15.0
+      - name: Install clippy
+        run: rustup component add clippy
+      - name: Lint the Rust code
+        working-directory: rust
+        run: cargo clippy --locked --all-targets -- -D warnings
 
-  security:
+  audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    container:
+      image: rust:1-bookworm
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Restore security tool binaries
-        id: cache-security-tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/bin
-          key: security-tools-govuln-v1.10.0-gosec-5eb1d104
-      - name: govulncheck
-        run: |
-          if ! command -v govulncheck &> /dev/null; then
-            go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
-          fi
-          export CGO_ENABLED=1
-          govulncheck ./...
-      - name: gosec
-        run: |
-          if ! command -v gosec &> /dev/null; then
-            go install github.com/securego/gosec/v2/cmd/gosec@5eb1d104ef85ff2c905c877eb600e8c1dee33a22
-          fi
-          export CGO_ENABLED=1
-          "$(go env GOPATH)/bin/gosec" -exclude-dir=rust ./...
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit --version 0.23.0
+      - name: Check dependencies against the RustSec advisory database
+        working-directory: rust
+        run: cargo audit
 
   js-assets:
     runs-on: ubuntu-latest
@@ -257,7 +169,7 @@ jobs:
         run: bash scripts/container-smoke.sh rcard:verification
 
   docker:
-    needs: [test, race, browser, lint, security, js-assets, rust, container-smoke]
+    needs: [browser, clippy, audit, js-assets, rust, container-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
