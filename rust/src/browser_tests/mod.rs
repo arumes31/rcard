@@ -77,8 +77,8 @@ pub fn chrome_path() -> Option<String> {
     {
         return Some(p);
     }
-    if cfg!(windows) {
-        return [
+    if cfg!(windows)
+        && let Some(p) = [
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -86,11 +86,14 @@ pub fn chrome_path() -> Option<String> {
         ]
         .iter()
         .find(|c| std::path::Path::new(c).exists())
-        .map(|c| c.to_string());
+        .map(|c| c.to_string())
+    {
+        return Some(p);
     }
-    // exec.LookPath over PATH.
+    // exec.LookPath over PATH (also on Windows when no installed browser was found).
     let path = std::env::var_os("PATH")?;
-    ["google-chrome", "chromium", "chromium-browser"]
+    let names: &[&str] = if cfg!(windows) { &["chrome.exe", "msedge.exe", "chromium.exe"] } else { &["google-chrome", "chromium", "chromium-browser"] };
+    names
         .iter()
         .flat_map(|name| std::env::split_paths(&path).map(move |dir| dir.join(name)))
         .find(|p| p.is_file())

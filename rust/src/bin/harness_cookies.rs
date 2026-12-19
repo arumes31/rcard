@@ -78,6 +78,11 @@ fn main() {
             total += a + b;
         }
     }
+    if total == 0 && !files.is_empty() {
+        // Wrong key or no cookies: fail here instead of as CSRF/session errors deep in the replay.
+        eprintln!("harness_cookies: no cookie verified under the given SESSION_KEY");
+        std::process::exit(1);
+    }
     println!("harness_cookies: re-signed {total} cookies");
 }
 
