@@ -1970,7 +1970,7 @@ dependencies = [
  "aes",
  "async-compression",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bcrypt",
  "bytes",
  "chromiumoxide",
