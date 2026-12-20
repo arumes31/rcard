@@ -21,4 +21,4 @@ A clear, flat photo is still necessary. Contrast suggestions can select the wron
 
 Photos are processed locally and are not uploaded to Rcard by Measure. Explicit saves use IndexedDB (`rcard-measure`, `cards`) in this browser; clearing browser storage removes them. They do not sync to the cloud collection. Download exports before moving devices or clearing storage.
 
-Run `npm run test:static`, `npm run build:static`, `npm run check:static` and `go test ./cmd/ui_scan_test -run TestMeasure -count=1`. The browser tests exercise real file upload, guide adjustment, local save/reload, PNG/JSON contents, crop invariance, perspective correction, responsive controls and touch pan without unwanted refresh.
+Run `npm run test:static`, `npm run build:static`, `npm run check:static` and `cargo test --locked --manifest-path rust/Cargo.toml browser_tests::measure -- --ignored`. The browser tests exercise real file upload, guide adjustment, local save/reload, PNG/JSON contents, crop invariance, perspective correction, responsive controls and touch pan without unwanted refresh.

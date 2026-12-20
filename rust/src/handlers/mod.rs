@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/handlers. Every handler takes the shared App and the request; helpers
 //! here mirror Go's r.FormValue, h.render and http.Redirect.
 use crate::{
@@ -168,12 +188,15 @@ impl Form {
         self.body.iter().chain(self.query.iter()).find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default()
     }
     /// r.PostFormValue: body only.
+    #[allow(dead_code)] // the r.Form accessors stay complete; not every one has a caller
     pub fn post(&self, k: &str) -> String {
         self.body.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default()
     }
+    #[allow(dead_code)]
     pub fn all(&self, k: &str) -> Vec<String> {
         self.body.iter().chain(self.query.iter()).filter(|(n, _)| n == k).map(|(_, v)| v.clone()).collect()
     }
+    #[allow(dead_code)]
     pub fn file(&self, k: &str) -> Option<&(String, String, String, Bytes)> {
         self.files.iter().find(|f| f.0 == k)
     }
@@ -198,8 +221,8 @@ pub async fn parse(req: Request, limit: usize) -> (Parts, Form) {
     let Ok(bytes) = axum::body::to_bytes(body, limit).await else { return (parts, form) };
     if ct.starts_with("application/x-www-form-urlencoded") {
         form.body = url::form_urlencoded::parse(&bytes).into_owned().collect();
-    } else if ct.starts_with("multipart/form-data") {
-        if let Ok(boundary) = multer::parse_boundary(&ct) {
+    } else if ct.starts_with("multipart/form-data")
+        && let Ok(boundary) = multer::parse_boundary(&ct) {
             let stream = futures_util::stream::once(async move { Ok::<_, std::io::Error>(bytes) });
             let mut mp = multer::Multipart::new(stream, boundary);
             while let Ok(Some(field)) = mp.next_field().await {
@@ -219,7 +242,6 @@ pub async fn parse(req: Request, limit: usize) -> (Parts, Form) {
                 }
             }
         }
-    }
     (parts, form)
 }
 

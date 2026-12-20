@@ -129,7 +129,8 @@ sync disabled unless intentionally maintaining that older import path.
 
 ## Native processes
 
-`go run ./cmd/rcard` reads process environment variables, not a dotenv file.
+The native binary (`cargo run --release --manifest-path rust/Cargo.toml`) reads
+process environment variables, not a dotenv file.
 Use your process manager or explicitly export values. If you source a file in a
 shell, it must be a trusted, shell-compatible file; quote values containing shell
 metacharacters. Set all required database values plus `SESSION_KEY`.

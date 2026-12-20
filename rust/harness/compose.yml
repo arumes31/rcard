@@ -1,6 +1,6 @@
 # Parity harness: throwaway Postgres + the app under test on an internal network
 # (no internet: workers fail harmlessly, answers stay deterministic).
-#   APP_IMAGE=rcard-go-ref:main docker compose -p rcard-harness up -d
+#   APP_IMAGE=rcard:local docker compose -p rcard-harness up -d
 name: rcard-harness
 services:
   db:
@@ -16,7 +16,7 @@ services:
     tmpfs: [/var/lib/postgresql]
     networks: [harness]
   app:
-    image: ${APP_IMAGE:-rcard-go-ref:main}
+    image: ${APP_IMAGE:-rcard:local}
     depends_on:
       db: {condition: service_healthy}
     environment:

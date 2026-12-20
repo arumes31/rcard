@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! The in-memory card cache (Handler.MockCards, ReloadCardsOnly). Go fills it at
 //! startup and after catalog syncs; here startup warms it in the background and
 //! `reload` is public so the admin refresh and the catalog worker can call it.
@@ -94,4 +114,17 @@ pub async fn snapshot(db: Option<&PgPool>) -> Arc<Vec<Card>> {
         crate::log::error("Database: Failed to load cards cache", &[("error", &e.to_string())]);
     }
     CACHE.read().unwrap().clone().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    // cmd/rcard/app_test.go: TestWarmCardsCacheLoadsScanColumns. Startup must use the
+    // full loader: printed names, source ids and set totals feed localized matching and
+    // the printed-total sibling filter. (The row mapping runs against Postgres only.)
+    #[test]
+    fn loader_selects_scan_columns() {
+        for column in ["cache_printed_name", "source_card_id", "cache_set_total"] {
+            assert!(super::QUERY.contains(column), "card cache query lacks {column}");
+        }
+    }
 }
