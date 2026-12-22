@@ -111,7 +111,6 @@ export async function waitForReview({
   while (now() < deadline) {
     const pr = await fetchPr();
     if (pr?.headRefOid && pr.headRefOid !== headSha) return { status: 'head-changed' };
-    if (pr?.rateLimited || quotaExhausted(pr?.comments)) return { status: 'quota-exhausted' };
     const review = (pr?.reviews || []).find((entry) => {
       if (!isCodeRabbit(entry?.author?.login)) return false;
       const commit = reviewCommit(entry);
@@ -123,6 +122,7 @@ export async function waitForReview({
         review,
       };
     }
+    if (pr?.rateLimited || quotaExhausted(pr?.comments)) return { status: 'quota-exhausted' };
     await sleep(intervalMs);
   }
   return { status: 'timeout' };

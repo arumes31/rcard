@@ -313,7 +313,7 @@ fn too_many(retry: Option<&'static str>) -> Response {
 pub async fn rate_limit(State(app): State<App>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let sw_read = path == "/sw.js" && (req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD);
-    if path.starts_with("/static/") || sw_read || path == "/health/live" || path == "/health/ready" {
+    if path.starts_with("/static/") || sw_read || path == "/health/live" {
         return next.run(req).await;
     }
     let ip = client_addr(&req);
@@ -369,6 +369,7 @@ impl Tracker {
             if now.duration_since(*start) > LOGIN_WINDOW {
                 *n = 1;
                 *start = now;
+                self.order.retain(|k| k != key);
                 self.order.push_back(key.to_string());
             } else {
                 *n += 1;
@@ -402,6 +403,7 @@ impl Tracker {
     }
     fn reset(&mut self, key: &str) {
         self.entries.remove(key);
+        self.order.retain(|k| k != key);
     }
 }
 
@@ -565,6 +567,13 @@ mod tests {
         assert!(l.allowed("a@x", "1.2.3.5"));
         l.reset("a@x", "1.2.3.4");
         assert!(l.allowed("a@x", "1.2.3.4"));
+        assert!(l.inner.lock().unwrap().0.order.is_empty());
+
+        let mut t = Tracker::new(MAX_LOGIN_FAILURES);
+        let t0 = Instant::now();
+        t.record("k", t0);
+        t.record("k", t0 + LOGIN_WINDOW + Duration::from_secs(1));
+        assert_eq!(t.order.len(), 1);
     }
 
     #[test]

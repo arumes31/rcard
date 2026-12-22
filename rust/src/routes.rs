@@ -87,11 +87,11 @@ pub fn router(app: App) -> Router {
 
     let web = public.merge(protected).route_layer(csrf_layer());
 
-    // Scan and price APIs: 401 instead of a redirect, scan limits, CSRF (20 MiB), then slot cap.
+    // Scan and price APIs: 401 instead of a redirect, scan limits, slot cap, then CSRF (20 MiB).
     let scan = Router::new()
         .route("/api/scan", post(h::scan::api_scan))
-        .route_layer(from_fn(h::scan::concurrent_limit))
         .route_layer(scan_csrf_layer)
+        .route_layer(from_fn(h::scan::concurrent_limit))
         .route_layer(from_fn(h::scan::max_bytes))
         .route_layer(with(app.clone(), a::scan_rate_limit))
         .route_layer(with(app.clone(), a::require_api_user));

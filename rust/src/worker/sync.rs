@@ -162,7 +162,8 @@ impl Worker {
             let (usd, eur) = match self.fetch_card_price(&card).await {
                 Ok(v) => v,
                 Err(e) if e.kind == Kind::NoPrice => {
-                    if let Err(de) = sqlx::query("UPDATE cards SET price_checked_at = NOW() WHERE id = $1").bind(&card.id).execute(&self.db).await {
+                    // Only stamp misses on unpriced rows so a retained stale price keeps its verification age.
+                    if let Err(de) = sqlx::query("UPDATE cards SET price_checked_at = NOW() WHERE id = $1 AND (price_usd IS NULL OR price_usd <= 0) AND (price_eur IS NULL OR price_eur <= 0)").bind(&card.id).execute(&self.db).await {
                         log::log(log::Level::Debug, "Sync: Failed to stamp unchecked price miss", &[("card", &card.name), ("error", &de.to_string())]);
                     }
                     continue;
@@ -191,7 +192,13 @@ impl Worker {
             }
             let next_usd = if valid_usd { dec_price(usd) } else { Decimal::ZERO };
             let next_eur = if valid_eur { dec_price(eur) } else { Decimal::ZERO };
-            if let Err((msg, e)) = self.store_synced_price(&card.id, next_usd, next_eur, valid_eur, rejected).await {
+            let store_usd = next_usd > Decimal::ZERO;
+            let store_eur = next_eur > Decimal::ZERO;
+            if !store_usd && !store_eur && !rejected {
+                log::warn("Sync: Skipping card with zero rounded price", &[("card", &card.name)]);
+                continue;
+            }
+            if let Err((msg, e)) = self.store_synced_price(&card.id, next_usd, next_eur, store_eur, rejected).await {
                 log::error(msg, &[("card", &card.name), ("error", &e.to_string())]);
                 continue;
             }

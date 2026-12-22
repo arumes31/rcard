@@ -197,7 +197,13 @@ pub async fn register(State(app): State<App>, req: Request) -> Response {
                     .await
                 {
                     Ok(r) if r.rows_affected() > 0 => crate::service::mail::send_confirmation(&email, &token),
-                    Ok(_) => {}
+                    Ok(_) => {
+                        // A concurrent resend refreshed last_email_sent_at; still persist the new password.
+                        if let Err(e) = sqlx::query("UPDATE users SET password_hash = $1 WHERE email = $2 AND is_verified = FALSE").bind(&hash).bind(&email).execute(db).await {
+                            crate::log::error("Failed to update unverified registration", &[("error", &e.to_string())]);
+                            return internal();
+                        }
+                    }
                     Err(e) => {
                         crate::log::error("Failed to update unverified registration", &[("error", &e.to_string())]);
                         return internal();

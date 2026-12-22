@@ -789,7 +789,7 @@ fn match_card_refs_with_claude(info: &DetectedCardInfo, cards: &[&Card]) -> Vec<
             let other = candidates[i].card.clone();
             let other_full = collector_canonical_key(&other.collector_number);
             let mut flag = false;
-            if !other_full.is_empty() && has_collector_variant_suffix(&other.collector_number) && normalize_collector_num(&other.collector_number) != normalize_collector_num(&top_card.collector_number) && norm_variant_key(&other.collector_number) == norm_collector_base {
+            if !other_full.is_empty() && has_collector_variant_suffix(&other.collector_number) && !has_collector_variant_suffix(&info.collector_number) && normalize_collector_num(&other.collector_number) != normalize_collector_num(&top_card.collector_number) && norm_variant_key(&other.collector_number) == norm_collector_base {
                 flag = true;
             } else if top_total_consistent && !same_product(&other, &top_card) && evidence(&other, printed.unwrap()) == Verdict::Inconsistent {
                 continue;
@@ -851,7 +851,14 @@ fn match_card_refs_with_claude(info: &DetectedCardInfo, cards: &[&Card]) -> Vec<
     {
         let top_name = compact_match_text(&normalize_match_text(&top.card.name));
         let top_set_id = set_identity(&top.card);
-        let count = cards.iter().filter(|c| c.is_catalog_active() && (if !top_set_id.is_empty() { set_identity(c) == top_set_id } else { same_product(c, &top.card) }) && related(&compact_match_text(&normalize_match_text(&c.name)), &top_name)).count();
+        let same_set = |c: &Card| {
+            if !top.card.set_code.trim().is_empty() && !c.set_code.trim().is_empty() {
+                set_identity(c) == top_set_id
+            } else {
+                same_product(c, &top.card)
+            }
+        };
+        let count = cards.iter().filter(|c| c.is_catalog_active() && same_set(c) && related(&compact_match_text(&normalize_match_text(&c.name)), &top_name)).count();
         if count == 1 && !unresolved_variant_conflict(top.variant_conflict, &top.card.variant) {
             candidates[0].needs_review = false;
         }

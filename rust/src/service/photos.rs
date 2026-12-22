@@ -98,6 +98,53 @@ fn err(e: io::Error) -> String {
     e.to_string()
 }
 
+/// Cancellation-safe rollback guard for photos moved aside during account deletion.
+/// Restores moved directories on drop unless disarmed after the database commit succeeds;
+/// keeps the trash directory intact if any restore fails so no photo is permanently lost.
+pub struct RestoreGuard {
+    moved: Vec<(PathBuf, PathBuf)>,
+    trash: PathBuf,
+    armed: bool,
+}
+
+impl RestoreGuard {
+    pub fn disarm(&mut self) {
+        self.armed = false;
+    }
+
+    pub fn restore(mut self) {
+        self.restore_inner();
+    }
+
+    fn restore_inner(&mut self) {
+        if !self.armed {
+            return;
+        }
+        self.armed = false;
+        let all_ok = undo_moves(&self.moved);
+        if all_ok && !self.trash.as_os_str().is_empty() {
+            let _ = remove_all(&self.trash);
+        }
+    }
+}
+
+impl Drop for RestoreGuard {
+    fn drop(&mut self) {
+        self.restore_inner();
+    }
+}
+
+fn undo_moves(moved: &[(PathBuf, PathBuf)]) -> bool {
+    let mut all_ok = true;
+    for (from, to) in moved {
+        if let Err(e) = restore_dir(to, from) {
+            all_ok = false;
+            crate::log::error("Photo store: failed to restore trashed photos", &[("from", &from.to_string_lossy()), ("error", &e)]);
+        }
+    }
+    all_ok
+}
+
 impl PhotoStore {
     /// NewPhotoStore: a blank directory (or one that cannot be created) disables the store.
     pub fn new(dir: &str) -> PhotoStore {
@@ -216,10 +263,10 @@ impl PhotoStore {
         if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
     }
 
-    /// TrashUser: moves an account's photos aside into a unique attempt dir; the returned closure undoes it.
-    pub fn trash_user(&self, user_id: &str) -> Result<Box<dyn Fn() + Send + Sync>> {
+    /// TrashUser: moves the user's photos aside before the account row is removed.
+    pub fn trash_user(&self, user_id: &str) -> Result<RestoreGuard> {
         if !self.enabled() {
-            return Ok(Box::new(|| {}));
+            return Ok(RestoreGuard { moved: Vec::new(), trash: PathBuf::new(), armed: false });
         }
         if !segment_ok(user_id) {
             return invalid_id();
@@ -227,30 +274,20 @@ impl PhotoStore {
         let nonce = hex::encode(rand::random::<[u8; 6]>());
         let trash = self.join(&["trash", &format!("{user_id}-{nonce}")]);
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let undo = |m: &[(PathBuf, PathBuf)]| {
-            for (from, to) in m {
-                if let Err(e) = restore_dir(to, from) {
-                    crate::log::error("Photo store: failed to restore trashed photos", &[("from", &from.to_string_lossy()), ("error", &e)]);
-                }
-            }
-        };
         for kind in ["items", "staging"] {
             let (from, to) = (self.join(&[kind, user_id]), trash.join(kind));
             if !from.exists() {
                 continue;
             }
             if let Err(e) = fs::create_dir_all(&trash).and_then(|_| fs::rename(&from, &to)) {
-                undo(&moved);
-                let _ = remove_all(&trash);
+                if undo_moves(&moved) {
+                    let _ = remove_all(&trash);
+                }
                 return Err(err(e));
             }
             moved.push((from, to));
         }
-        let trash_cleanup = trash.clone();
-        Ok(Box::new(move || {
-            undo(&moved);
-            let _ = remove_all(&trash_cleanup);
-        }))
+        Ok(RestoreGuard { moved, trash, armed: true })
     }
 
     /// EraseUser: removes the trashed photos and fences later writes in this process.
@@ -266,13 +303,22 @@ impl PhotoStore {
         let prefix = format!("{user_id}-");
         let trash_root = self.join(&["trash"]);
         let mut targets = vec![trash_root.join(user_id)];
-        if let Ok(rd) = fs::read_dir(&trash_root) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if name.starts_with(&prefix) && !name.ends_with(ERASED_SUFFIX) {
-                    targets.push(e.path());
+        match fs::read_dir(&trash_root) {
+            Ok(rd) => {
+                for entry in rd {
+                    match entry {
+                        Ok(e) => {
+                            let name = e.file_name().to_string_lossy().into_owned();
+                            if name.starts_with(&prefix) && !name.ends_with(ERASED_SUFFIX) {
+                                targets.push(e.path());
+                            }
+                        }
+                        Err(e) => errs.push(err(e)),
+                    }
                 }
             }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => errs.push(err(e)),
+            Err(_) => {}
         }
         for trash in targets {
             let marked = PathBuf::from(format!("{}{ERASED_SUFFIX}", trash.display()));
@@ -304,7 +350,7 @@ impl PhotoStore {
         tokio::task::spawn_blocking(move || self.promote(&user_id, &token, &item_id)).await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
-    pub async fn trash_user_async(&'static self, user_id: String) -> Result<Box<dyn Fn() + Send + Sync>> {
+    pub async fn trash_user_async(&'static self, user_id: String) -> Result<RestoreGuard> {
         tokio::task::spawn_blocking(move || self.trash_user(&user_id)).await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
@@ -518,9 +564,17 @@ mod tests {
         let staged = Path::new(&dir).join("staging/user-3/token.jpg");
         let restore = s.trash_user("user-3").unwrap();
         assert!(!staged.exists());
-        restore();
+        restore.restore();
         assert!(staged.exists());
-        let _ = s.trash_user("user-3").unwrap();
+        // Dropping an armed guard restores photos automatically and removes the trash dir.
+        {
+            let _guard = s.trash_user("user-3").unwrap();
+            assert!(!staged.exists());
+        }
+        assert!(staged.exists());
+        assert_eq!(fs::read_dir(Path::new(&dir).join("trash")).unwrap().count(), 0);
+        let mut guard = s.trash_user("user-3").unwrap();
+        guard.disarm();
         s.erase_user("user-3").unwrap();
         assert_eq!(fs::read_dir(Path::new(&dir).join("trash")).unwrap().count(), 0);
         // A start finishes an erasure whose removal failed.

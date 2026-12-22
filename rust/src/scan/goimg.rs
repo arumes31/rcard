@@ -361,25 +361,21 @@ pub fn bild_lanczos(src: &Img, width: usize, height: usize) -> Img {
     }
     let pix = src.rgba_bytes();
     let (sw, sh) = (src.w, src.h);
-    // Horizontal (row-major traversal for cache locality; bit-identical per-pixel op order).
+    // Horizontal (compute weights one output column at a time to bound memory on extreme aspect ratios).
     let delta = sw as f64 / width as f64;
     let scale = delta.max(1.0);
     let radius = (scale * 3.0).ceil();
     let mut tmp = vec![0u8; width * sh * 4];
-    let h_weights: Vec<Vec<(usize, f64)>> = (0..width)
-        .map(|x| {
-            let ix = (x as f64 + 0.5) * delta - 0.5;
-            let start = ((ix - radius + 0.5) as i64).max(0) as usize;
-            let end = ((ix + radius) as i64).min(sw as i64 - 1);
-            (start as i64..=end).map(|kx| (kx as usize, lanczos((kx as f64 - ix) / scale))).collect()
-        })
-        .collect();
-    for y in 0..sh {
-        let srow = &pix[y * sw * 4..(y + 1) * sw * 4];
-        let drow = &mut tmp[y * width * 4..(y + 1) * width * 4];
-        for (x, weights) in h_weights.iter().enumerate() {
+    for x in 0..width {
+        let ix = (x as f64 + 0.5) * delta - 0.5;
+        let start = ((ix - radius + 0.5) as i64).max(0) as usize;
+        let end = ((ix + radius) as i64).min(sw as i64 - 1);
+        let weights: Vec<(usize, f64)> = (start as i64..=end).map(|kx| (kx as usize, lanczos((kx as f64 - ix) / scale))).collect();
+        for y in 0..sh {
+            let srow = &pix[y * sw * 4..(y + 1) * sw * 4];
+            let drow = &mut tmp[y * width * 4..(y + 1) * width * 4];
             let (mut r, mut g, mut b, mut a, mut sum) = (0.0, 0.0, 0.0, 0.0, 0.0);
-            for &(kx, f) in weights {
+            for &(kx, f) in &weights {
                 let p = kx * 4;
                 r += srow[p] as f64 * f;
                 g += srow[p + 1] as f64 * f;

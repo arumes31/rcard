@@ -358,9 +358,14 @@ async fn scope_cards(db: &PgPool, game: &str, language: &str) -> Result<Vec<Card
 }
 
 async fn scope_cards_for_scope(db: &PgPool, game: &str, scope_lang: &str) -> Result<Vec<Card>, sqlx::Error> {
-    if scope::parse_language(scope_lang) == Some(scope::ANY) {
-        let sql = format!("SELECT {CARD_COLUMNS} FROM cards WHERE catalog_active = TRUE AND superseded_by_card_id IS NULL AND game = $1");
+    let sql = format!("SELECT {CARD_COLUMNS} FROM cards WHERE catalog_active = TRUE AND superseded_by_card_id IS NULL AND game = $1");
+    let parsed = scope::parse_language(scope_lang);
+    if parsed == Some(scope::ANY) {
         return query_cards(db, &sql, &[game], None).await;
+    }
+    if let Some(target) = parsed {
+        let all = query_cards(db, &sql, &[game], None).await?;
+        return Ok(all.into_iter().filter(|c| scope::language_matches(target, &c.language)).collect());
     }
     scope_cards(db, game, scope_lang).await
 }

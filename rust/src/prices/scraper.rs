@@ -291,7 +291,13 @@ impl Cardmarket {
             return (Err(err), got429);
         }
         let is_html = res.headers().get("Content-Type").and_then(|v| v.to_str().ok()).is_some_and(|c| c.to_ascii_lowercase().contains("html"));
-        let bytes = match super::read_limited(res, 4 << 20).await {
+        const MAX_HTML_BYTES: usize = 4 << 20;
+        let bytes = match super::read_limited(res, MAX_HTML_BYTES + 1).await {
+            Ok(b) if b.len() > MAX_HTML_BYTES => {
+                let e = PriceError::other("cardmarket: response body too large");
+                visit_failed(&e.msg);
+                return (Err(e), false);
+            }
             Ok(b) => b,
             Err(e) => {
                 visit_failed(&e.msg);

@@ -22,8 +22,8 @@
 //! log in (or register), open the scanner, upload the fixture, wait for the result and
 //! require the exact expected card ID and name.
 //!
-//!   ui_scan --base-url http://localhost:18066 --fixture card.jpg \
-//!     --expected-id <canonical-card-id> --expected-name <exact-card-name>
+//!   RCARD_PASSWORD=<password> ui_scan --base-url http://localhost:18066 \
+//!     --fixture card.jpg --expected-id <canonical-card-id> --expected-name <exact-card-name>
 #[allow(dead_code)]
 mod goflag;
 
@@ -793,7 +793,7 @@ mod tests {
         let cases: &[(&str, Vec<&str>, &str)] = &[
             ("unsupported base url scheme", vec!["-base-url", "ftp://localhost", "-password", &pw, "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name"], "scheme must be http or https"),
             ("unsupported game", vec!["-password", &pw, "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name", "-game", "chess"], "unsupported game"),
-            ("missing password", vec!["-fixture", &fixture, "-expected-id", "id", "-expected-name", "name"], "password must not be empty"),
+            ("missing password", vec!["-password", "", "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name"], "password must not be empty"),
             ("missing fixture", vec!["-password", &pw, "-fixture", &missing, "-expected-id", "id", "-expected-name", "name"], "checking fixture"),
             ("missing expected id", vec!["-password", &pw, "-fixture", &fixture, "-expected-name", "name"], "expected id must not be empty"),
             ("missing expected name", vec!["-password", &pw, "-fixture", &fixture, "-expected-id", "id"], "expected name must not be empty"),

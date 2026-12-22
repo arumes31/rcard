@@ -53,14 +53,20 @@ impl Limiter {
             s.1 = now;
             s.0 -= 1.0;
             if s.0 < 0.0 {
-                let secs = (-s.0 / self.rate).clamp(0.0, 3600.0);
-                Duration::from_secs_f64(secs)
+                let secs = -s.0 / self.rate;
+                if secs.is_finite() { Duration::try_from_secs_f64(secs).unwrap_or(Duration::from_secs(3600)) } else { Duration::ZERO }
             } else {
                 Duration::ZERO
             }
         };
         if !delay.is_zero() {
-            tokio::time::sleep(delay).await;
+            const CHUNK: Duration = Duration::from_secs(3600);
+            let mut left = delay;
+            while !left.is_zero() {
+                let step = left.min(CHUNK);
+                tokio::time::sleep(step).await;
+                left -= step;
+            }
         }
     }
 }

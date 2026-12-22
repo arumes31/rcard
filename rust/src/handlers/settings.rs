@@ -279,7 +279,7 @@ pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
     }
     // Photos are only moved aside: a failed commit puts them back.
     let photos = crate::service::photos::global();
-    let restore_photos = match photos.trash_user_async(uid.clone()).await {
+    let mut restore_photos = match photos.trash_user_async(uid.clone()).await {
         Ok(m) => m,
         Err(e) => {
             crate::log::error("Failed to set photos aside for account deletion", &[("user_id", &uid), ("error", &e)]);
@@ -287,10 +287,11 @@ pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
         }
     };
     if let Err(e) = tx.commit().await {
-        let _ = tokio::task::spawn_blocking(restore_photos).await;
+        let _ = tokio::task::spawn_blocking(move || restore_photos.restore()).await;
         crate::log::error("Failed to commit account deletion", &[("error", &e.to_string())]);
         return internal();
     }
+    restore_photos.disarm();
     if let Err(e) = photos.erase_user_async(uid.clone()).await {
         crate::log::error("Failed to remove photos of a deleted account", &[("user_id", &uid), ("error", &e)]);
     }

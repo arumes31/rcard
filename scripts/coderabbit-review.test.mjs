@@ -186,3 +186,14 @@ test('waitForReview stops immediately when quota is exhausted', async () => {
   });
   assert.equal(result.status, 'quota-exhausted');
 });
+
+test('waitForReview prefers a matching head review over a concurrent rate-limit flag', async () => {
+  const clock = fakeClock();
+  const result = await waitForReview({
+    headSha: HEAD,
+    timeoutMs: 60000,
+    fetchPr: async () => ({ headRefOid: HEAD, rateLimited: true, reviews: [review(HEAD)] }),
+    ...clock,
+  });
+  assert.equal(result.status, 'reviewed');
+});
