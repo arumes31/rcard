@@ -359,7 +359,7 @@ own bounded request budget; Ollama defaults to 128 output tokens. Keep the key i
 One captured image, end to end through the web UI:
 
 ```bash
-cargo run --release --manifest-path rust/Cargo.toml --bin ui_scan -- \
+RCARD_PASSWORD=<password> cargo run --release --manifest-path rust/Cargo.toml --bin ui_scan -- \
   --base-url http://localhost:18066 \
   --fixture <captured-card-image> \
   --expected-id <canonical-card-id> \

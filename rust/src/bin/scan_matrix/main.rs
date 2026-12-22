@@ -126,17 +126,36 @@ async fn main() {
     }
 }
 
+const USAGE: &str = "Usage: scan_matrix [-game G] [-language L] [-per N] [-seed S] [-timeout D] [-json] [-base-url URL] [-email E] [-password P] [-hint H] [-image PATH] [-expected-id ID] [-expected-name N] [-expected-number NUM] [-expected-language L] [-ids ID1,ID2]";
+
+fn resolve_sent_language(language: &str, hint: &str) -> String {
+    match hint.trim() {
+        "" if scope::parse_language(language) == Some(scope::ANY) => AUTO_LANGUAGE_VALUE.to_string(),
+        "" => language.to_string(),
+        "auto" => AUTO_LANGUAGE_VALUE.to_string(),
+        h => h.to_string(),
+    }
+}
+
 async fn real_main(args: &[String]) -> Result<(), String> {
     let known = [
         "game", "language", "per", "seed", "timeout", "json", "base-url", "email", "password", "hint", "image", "expected-id", "expected-name", "expected-number", "expected-language", "ids",
     ];
-    let f = goflag::Flags::parse(args, &known, &["json"]).unwrap_or_else(|e| {
-        eprintln!("{e}");
-        std::process::exit(2)
-    });
+    let f = match goflag::Flags::parse(args, &known, &["json"]) {
+        Ok(f) => f,
+        Err(e) if e == "flag: help requested" => {
+            eprintln!("{USAGE}");
+            return Ok(());
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let game = f.str("game", "");
     let language = f.str("language", "");
+    let hint = f.str("hint", "");
     let per = f.int("per", 5)?;
     let seed = f.int("seed", 0)?;
     let timeout = f.duration("timeout", Duration::from_secs(90))?;
@@ -152,9 +171,9 @@ async fn real_main(args: &[String]) -> Result<(), String> {
             language: f.str("expected-language", ""),
             ..Card::default()
         };
-        return run_local_image(&live, &image, &game, &language, &expected, as_json, timeout).await;
+        return run_local_image(&live, &image, &game, &language, &hint, &expected, as_json, timeout).await;
     }
-    run(&game, &language, per, seed, timeout, as_json, &f.str("hint", ""), &live, &ids).await
+    run(&game, &language, per, seed, timeout, as_json, &hint, &live, &ids).await
 }
 
 fn split_ids(value: &str) -> Vec<String> {
@@ -182,11 +201,21 @@ async fn run(game_filter: &str, language_filter: &str, per: i64, seed: i64, time
     let mut pinned_found = HashSet::new();
     let mut summaries = Vec::new();
     for (game, language) in &combinations {
+        let sent_language = if hint.trim().is_empty() && scope::parse_language(language_filter) == Some(scope::ANY) {
+            AUTO_LANGUAGE_VALUE.to_string()
+        } else {
+            resolve_sent_language(language, hint)
+        };
         let mut scan_scope = None;
         let mut cards = Vec::new();
         if session.is_none() {
-            scan_scope = Some(parse_scope(game, language)?);
-            cards = scope_cards(&database, game, language).await.map_err(|e| format!("load {game}/{language} cards: {e}"))?;
+            let scope_lang = if sent_language == AUTO_LANGUAGE_VALUE { "auto" } else { sent_language.as_str() };
+            scan_scope = Some(parse_scope(game, scope_lang)?);
+            cards = if scope_lang == "auto" || scope_lang != language {
+                scope_cards_for_scope(&database, game, scope_lang).await.map_err(|e| format!("load {game}/{scope_lang} cards: {e}"))?
+            } else {
+                scope_cards(&database, game, language).await.map_err(|e| format!("load {game}/{language} cards: {e}"))?
+            };
         }
         let samples = sample_cards(&database, game, language, per, seed, ids).await.map_err(|e| format!("sample {game}/{language} cards: {e}"))?;
         if samples.is_empty() {
@@ -196,15 +225,10 @@ async fn run(game_filter: &str, language_filter: &str, per: i64, seed: i64, time
             pinned_found.insert(s.id.clone());
         }
         let mut sum = Summary { game: game.clone(), language: language.clone(), ..Summary::default() };
-        let sent_language = match hint {
-            "" => language.clone(),
-            "auto" => AUTO_LANGUAGE_VALUE.to_string(),
-            h => h.to_string(),
-        };
         for sample in &samples {
             let row = match (&session, &scan_scope) {
                 (Some(s), _) => scan_one_live(&client, s, game, language, &sent_language, sample, timeout).await,
-                (None, Some(sc)) => scan_one(&client, &pipeline, sc, &cards, game, language, sample, timeout).await,
+                (None, Some(sc)) => scan_one(&client, &pipeline, sc, &cards, game, language, &sent_language, sample, timeout).await,
                 (None, None) => unreachable!("in-process runs always parse a scope"),
             };
             sum.sampled += 1;
@@ -333,6 +357,19 @@ async fn scope_cards(db: &PgPool, game: &str, language: &str) -> Result<Vec<Card
     query_cards(db, &sql, &[game, language], None).await
 }
 
+async fn scope_cards_for_scope(db: &PgPool, game: &str, scope_lang: &str) -> Result<Vec<Card>, sqlx::Error> {
+    let sql = format!("SELECT {CARD_COLUMNS} FROM cards WHERE catalog_active = TRUE AND superseded_by_card_id IS NULL AND game = $1");
+    let parsed = scope::parse_language(scope_lang);
+    if parsed == Some(scope::ANY) {
+        return query_cards(db, &sql, &[game], None).await;
+    }
+    if let Some(target) = parsed {
+        let all = query_cards(db, &sql, &[game], None).await?;
+        return Ok(all.into_iter().filter(|c| scope::language_matches(target, &c.language)).collect());
+    }
+    scope_cards(db, game, scope_lang).await
+}
+
 /// -ids pins the sample to explicit catalog cards, each scanned in its own scope.
 async fn sample_cards(db: &PgPool, game: &str, language: &str, per: i64, seed: i64, ids: &[String]) -> Result<Vec<Card>, sqlx::Error> {
     if !ids.is_empty() {
@@ -367,8 +404,8 @@ fn eq_fold(a: &str, b: &str) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn scan_one(client: &reqwest::Client, pipeline: &Pipeline, s: &ScanScope, cards: &[Card], game: &str, language: &str, sample: &Card, timeout: Duration) -> ResultRow {
-    let mut row = base_row(game, language, language, sample);
+async fn scan_one(client: &reqwest::Client, pipeline: &Pipeline, s: &ScanScope, cards: &[Card], game: &str, language: &str, sent_language: &str, sample: &Card, timeout: Duration) -> ResultRow {
+    let mut row = base_row(game, language, sent_language, sample);
     let image = match fetch_image(client, &sample.image_url).await {
         Ok(b) => b,
         Err(e) => {
@@ -430,6 +467,7 @@ fn difference_notes(expected: &Card, extracted: &str) -> Vec<String> {
 
 enum ImageError {
     Status(u16, String),
+    TooLarge(usize),
     Other(String),
 }
 
@@ -437,12 +475,14 @@ impl ImageError {
     fn text(&self) -> String {
         match self {
             ImageError::Status(s, u) => format!("image status {s} for {u}"),
+            ImageError::TooLarge(limit) => format!("image exceeds {limit} bytes"),
             ImageError::Other(e) => e.clone(),
         }
     }
     fn retryable(&self) -> bool {
         match self {
             ImageError::Status(s, _) => *s == 429 || *s >= 500,
+            ImageError::TooLarge(_) => false,
             ImageError::Other(_) => true,
         }
     }
@@ -472,11 +512,10 @@ async fn fetch_image_once(client: &reqwest::Client, url: &str) -> Result<Vec<u8>
     }
     let mut out = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(|e| ImageError::Other(e.to_string()))? {
-        let take = (MAX_SAMPLE_IMAGE_BYTES - out.len()).min(chunk.len());
-        out.extend_from_slice(&chunk[..take]);
-        if out.len() >= MAX_SAMPLE_IMAGE_BYTES {
-            break;
+        if out.len().saturating_add(chunk.len()) > MAX_SAMPLE_IMAGE_BYTES {
+            return Err(ImageError::TooLarge(MAX_SAMPLE_IMAGE_BYTES));
         }
+        out.extend_from_slice(&chunk);
     }
     if out.is_empty() {
         return Err(ImageError::Other("empty image response".into()));
@@ -770,17 +809,19 @@ fn fill_live_row(row: &mut ResultRow, r: &LiveScanResponse, sample: &Card) {
 
 /// Sends one local photo (a genuine camera image, not a catalog render) through the
 /// live endpoint. Labels are optional: without them the row only reports the result.
-async fn run_local_image(live: &Live, path: &str, game: &str, language: &str, expected: &Card, as_json: bool, timeout: Duration) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+async fn run_local_image(live: &Live, path: &str, game: &str, language: &str, hint: &str, expected: &Card, as_json: bool, timeout: Duration) -> Result<(), String> {
     if live.base_url.trim().is_empty() {
         return Err("-image requires -base-url".into());
     }
     if game.trim().is_empty() || language.trim().is_empty() {
         return Err("-image requires -game and -language".into());
     }
+    let sent_language = resolve_sent_language(language, hint);
     let payload = std::fs::read(path).map_err(|e| format!("read image: {e}"))?;
     let session = LiveSession::new(live).await?;
-    let result = tokio::time::timeout(timeout, session.scan(game, language, &payload)).await.unwrap_or_else(|_| Err("context deadline exceeded".into()))?;
-    let mut row = base_row(game, language, language, expected);
+    let result = tokio::time::timeout(timeout, session.scan(game, &sent_language, &payload)).await.unwrap_or_else(|_| Err("context deadline exceeded".into()))?;
+    let mut row = base_row(game, language, &sent_language, expected);
     fill_live_row(&mut row, &result, expected);
     if as_json {
         println!("{}", serde_json::to_string_pretty(&json!({"rows": [row]})).map_err(|e| e.to_string())?);
@@ -827,14 +868,17 @@ fn print_row(row: &ResultRow) {
 
 fn print_summary(summaries: &[Summary]) {
     println!("game                 language  sampled  exact  auto#  same#  review  wrong  wauto  errors  exact%");
-    let (mut sampled, mut exact, mut auto, mut same, mut wrong_auto) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    let (mut sampled, mut exact, mut auto, mut same, mut review, mut wrong, mut wrong_auto, mut errors) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
     for s in summaries {
         let percent = if s.sampled > 0 { 100.0 * s.exact as f64 / s.sampled as f64 } else { 0.0 };
         sampled += s.sampled;
         exact += s.exact;
         auto += s.exact_auto;
         same += s.same_printing;
+        review += s.review;
+        wrong += s.wrong;
         wrong_auto += s.wrong_auto;
+        errors += s.errors;
         println!(
             "{:<20} {:<9} {:>7} {:>6} {:>6} {:>6} {:>7} {:>6} {:>6} {:>7} {:>6.0}%",
             s.game, s.language, s.sampled, s.exact, s.exact_auto, s.same_printing, s.review, s.wrong, s.wrong_auto, s.errors, percent
@@ -842,12 +886,17 @@ fn print_summary(summaries: &[Summary]) {
     }
     if !summaries.is_empty() {
         let percent = if sampled > 0 { 100.0 * exact as f64 / sampled as f64 } else { 0.0 };
-        println!("{:<20} {:<9} {:>7} {:>6} {:>6} {:>6} {:>6}", "TOTAL", "", sampled, exact, auto, same, wrong_auto);
-        let total = sampled as f64;
         println!(
-            "exact match rate: {percent:.1}% (auto {:.1}%, name+number {:.1}%, wrong auto {wrong_auto})",
-            100.0 * auto as f64 / total,
-            100.0 * (exact + same) as f64 / total
+            "{:<20} {:<9} {:>7} {:>6} {:>6} {:>6} {:>7} {:>6} {:>6} {:>7} {:>6.0}%",
+            "TOTAL", "", sampled, exact, auto, same, review, wrong, wrong_auto, errors, percent
         );
+        if sampled > 0 {
+            let total = sampled as f64;
+            println!(
+                "exact match rate: {percent:.1}% (auto {:.1}%, name+number {:.1}%, wrong auto {wrong_auto})",
+                100.0 * auto as f64 / total,
+                100.0 * (exact + same) as f64 / total
+            );
+        }
     }
 }

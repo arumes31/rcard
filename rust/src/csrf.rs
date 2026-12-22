@@ -63,6 +63,10 @@ impl Csrf {
         Csrf { key: derive_key(session_key, "rcard:csrf:auth"), secure, body_limit }
     }
 
+    pub fn with_limit(&self, body_limit: usize) -> Self {
+        Csrf { key: self.key.clone(), secure: self.secure, body_limit }
+    }
+
     fn real_token(&self, req: &Request) -> Option<Vec<u8>> {
         let cookie = crate::web::cookie(req.headers(), COOKIE)?;
         let json = securecookie::decode(&self.key, COOKIE, &cookie, securecookie::now(), MAX_AGE)?;
@@ -163,7 +167,7 @@ pub async fn protect(State(c): State<Csrf>, req: Request, next: Next) -> Respons
         if let Some(v) = new_cookie {
             let later: Vec<HeaderValue> = res.headers().get_all(header::SET_COOKIE).iter().cloned().collect();
             res.headers_mut().remove(header::SET_COOKIE);
-            set_cookie(res.headers_mut(), &GoCookie { name: COOKIE, value: &v, max_age: Some(MAX_AGE), http_only: true, secure: c.secure, same_site: Some("Lax"), ..Default::default() });
+            set_cookie(res.headers_mut(), &GoCookie { name: COOKIE, value: &v, path: Some("/"), max_age: Some(MAX_AGE), http_only: true, secure: c.secure, same_site: Some("Lax") });
             for h in later {
                 res.headers_mut().append(header::SET_COOKIE, h);
             }
@@ -198,9 +202,10 @@ pub async fn protect(State(c): State<Csrf>, req: Request, next: Next) -> Respons
                 Err(_) => return finish(forbidden("referer not supplied"), new_cookie),
             }
         }
-        let bytes = match axum::body::to_bytes(body, c.body_limit).await {
-            Ok(b) => b,
-            Err(_) => return finish(http_error(StatusCode::PAYLOAD_TOO_LARGE, "http: request body too large"), new_cookie),
+        let bytes = match tokio::time::timeout(std::time::Duration::from_secs(30), axum::body::to_bytes(body, c.body_limit)).await {
+            Ok(Ok(b)) => b,
+            Ok(Err(_)) => return finish(http_error(StatusCode::PAYLOAD_TOO_LARGE, "http: request body too large"), new_cookie),
+            Err(_) => return finish(http_error(StatusCode::REQUEST_TIMEOUT, "Request timeout"), new_cookie),
         };
         match issued_token(&parts.headers, &bytes).await {
             None => return finish(forbidden("CSRF token not found in request"), new_cookie),
@@ -269,5 +274,14 @@ mod tests {
         for (headers, want) in cases {
             assert_eq!(post(&c, headers).await, (403, want.to_string()), "{headers:?}");
         }
+    }
+
+    #[test]
+    fn with_limit_preserves_key_and_overrides_body_limit() {
+        let base = Csrf::new("secret-key", true, 1024);
+        let custom = base.with_limit(4096);
+        assert_eq!(custom.key, base.key);
+        assert!(custom.secure);
+        assert_eq!(custom.body_limit, 4096);
     }
 }

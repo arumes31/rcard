@@ -178,9 +178,9 @@ fn canonical_key(c: &Card) -> String {
     format!("{}\0{}\0{}\0{}\0{}", c.set_code, c.collector_number, c.set, c.name, c.variant)
 }
 
-/// cardsForScope.
-pub fn cards_for_scope(cards: &[Card], s: &ScanScope) -> Vec<Card> {
-    let mut by_id: std::collections::HashMap<&str, &Card> = std::collections::HashMap::new();
+/// cardsForScope returning borrowed references to avoid cloning 100k-450k cards per scan.
+fn cards_refs_for_scope<'a>(cards: &'a [Card], s: &ScanScope) -> Vec<&'a Card> {
+    let mut by_id: std::collections::HashMap<&'a str, &'a Card> = std::collections::HashMap::new();
     for card in cards {
         if card.id.is_empty() || !card.is_catalog_active() || tcg_for_card(card) != s.tcg || !scope::language_matches(s.language, &card.language) {
             continue;
@@ -192,21 +192,41 @@ pub fn cards_for_scope(cards: &[Card], s: &ScanScope) -> Vec<Card> {
             }
         }
     }
-    let mut out: Vec<Card> = by_id.into_values().cloned().collect();
+    let mut out: Vec<&'a Card> = by_id.into_values().collect();
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out
 }
 
+/// cardsForScope.
+#[cfg(test)]
+pub fn cards_for_scope(cards: &[Card], s: &ScanScope) -> Vec<Card> {
+    cards_refs_for_scope(cards, s).into_iter().cloned().collect()
+}
+
+/// Normalizes leading zeros in a collector numerator/canonical key for variant-base comparison.
+fn norm_variant_key(raw: &str) -> String {
+    let k = collector_variant_base(raw);
+    if let Some((num, den)) = k.split_once('-') {
+        let stripped = num.trim_start_matches('0');
+        let num = if stripped.is_empty() && !num.is_empty() { "0" } else { stripped };
+        format!("{num}-{den}")
+    } else {
+        let stripped = k.trim_start_matches('0');
+        if stripped.is_empty() && !k.is_empty() { "0".into() } else { stripped.into() }
+    }
+}
+
 impl Pipeline {
     /// DetectScoped (the handler always passes a valid scope).
+    #[allow(dead_code)] // used by bin/scan_matrix
     pub async fn detect_scoped(&self, log: &ScanLog, image: &[u8], cards: &[Card], s: &ScanScope, prep: &PrepareConfig) -> Result<DetectionResult, DetectError> {
         if image.is_empty() {
             return Err(DetectError::Invalid("image is empty".into()));
         }
         let cached = cards.len();
-        let cards = cards_for_scope(cards, s);
-        log.info("Scan scope selected", &[("game", &s.tcg), ("language", s.language), ("cached_cards", &cached.to_string()), ("eligible_cards", &cards.len().to_string())]);
-        if cards.is_empty() {
+        let scoped = cards_refs_for_scope(cards, s);
+        log.info("Scan scope selected", &[("game", &s.tcg), ("language", s.language), ("cached_cards", &cached.to_string()), ("eligible_cards", &scoped.len().to_string())]);
+        if scoped.is_empty() {
             return Err(DetectError::NoEligible);
         }
         let total_start = Instant::now();
@@ -215,21 +235,25 @@ impl Pipeline {
             log.error("Scan rejected: vision detector missing", &[("error", &err.to_string())]);
             return Err(err);
         };
-        self.detect_claude(log, client, image, &cards, s, prep, total_start).await
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    async fn detect_claude(&self, log: &ScanLog, client: &Client, image: &[u8], cards: &[Card], s: &ScanScope, prep: &PrepareConfig, total_start: Instant) -> Result<DetectionResult, DetectError> {
         let mut result = DetectionResult::new(Status::Unknown);
         let started = Instant::now();
         let stage = log.stage("claude_detection");
         let game_hint = s.tcg.clone();
         let lang_hint = claude_language_hint(s.language);
-        let (images, prepared) = match claude_prepared_variants(image, prep) {
-            Ok(v) => v,
-            Err(e) => {
-                stage.finish(Some(&e));
-                return Err(e);
+        let (images, prepared) = {
+            let img_bytes = image.to_vec();
+            let prep_cfg = prep.clone();
+            match tokio::task::spawn_blocking(move || claude_prepared_variants(&img_bytes, &prep_cfg)).await {
+                Ok(Ok(v)) => v,
+                Ok(Err(e)) => {
+                    stage.finish(Some(&e));
+                    return Err(e);
+                }
+                Err(e) => {
+                    let err = DetectError::Claude(format!("image preparation failed: {e}"));
+                    stage.finish(Some(&err));
+                    return Err(err);
+                }
             }
         };
         let mut info = client.detect_images(&images, &game_hint, &lang_hint).await;
@@ -248,8 +272,7 @@ impl Pipeline {
                 return Err(e);
             }
         };
-        result.processed_image = Some(image.to_vec());
-        self.resolve(&mut result, &info, cards, s, &prepared);
+        self.resolve_refs(&mut result, &info, &scoped, s, &prepared);
         result.metrics.total = total_start.elapsed();
         log.info(
             "Claude detection complete",
@@ -268,14 +291,111 @@ impl Pipeline {
         Ok(result)
     }
 
+    /// Zero-clone Arc path for the HTTP scan handler: offloads scoping, image prep,
+    /// matching and pHash onto spawn_blocking without cloning the cached card vec.
+    pub async fn detect_scoped_arc(&self, log: &ScanLog, image: bytes::Bytes, cards: std::sync::Arc<Vec<Card>>, s: &ScanScope, prep: &PrepareConfig, include_processed: bool) -> Result<DetectionResult, DetectError> {
+        if image.is_empty() {
+            return Err(DetectError::Invalid("image is empty".into()));
+        }
+        let cached = cards.len();
+        let scope_owned = s.clone();
+        let cards_check = std::sync::Arc::clone(&cards);
+        let eligible = tokio::task::spawn_blocking(move || cards_refs_for_scope(&cards_check, &scope_owned).len())
+            .await
+            .map_err(|e| DetectError::Claude(format!("scope selection failed: {e}")))?;
+        log.info("Scan scope selected", &[("game", &s.tcg), ("language", s.language), ("cached_cards", &cached.to_string()), ("eligible_cards", &eligible.to_string())]);
+        if eligible == 0 {
+            return Err(DetectError::NoEligible);
+        }
+        let total_start = Instant::now();
+        let Some(client) = &self.claude else {
+            let err = DetectError::Unavailable;
+            log.error("Scan rejected: vision detector missing", &[("error", &err.to_string())]);
+            return Err(err);
+        };
+        let mut result = DetectionResult::new(Status::Unknown);
+        let started = Instant::now();
+        let stage = log.stage("claude_detection");
+        let game_hint = s.tcg.clone();
+        let lang_hint = claude_language_hint(s.language);
+        let (images, prepared) = {
+            let img_bytes = image.clone();
+            let prep_cfg = prep.clone();
+            match tokio::task::spawn_blocking(move || claude_prepared_variants(&img_bytes, &prep_cfg)).await {
+                Ok(Ok(v)) => v,
+                Ok(Err(e)) => {
+                    stage.finish(Some(&e));
+                    return Err(e);
+                }
+                Err(e) => {
+                    let err = DetectError::Claude(format!("image preparation failed: {e}"));
+                    stage.finish(Some(&err));
+                    return Err(err);
+                }
+            }
+        };
+        let mut info = client.detect_images(&images, &game_hint, &lang_hint).await;
+        if images.len() > 1
+            && let Err(DetectError::PayloadRejected(_)) = &info
+        {
+            log.warn("Claude magnified crops rejected as too large; retrying the full card only", &[]);
+            info = client.detect_images(&images[..1], &game_hint, &lang_hint).await;
+        }
+        stage.finish(info.as_ref().err());
+        result.metrics.stages.push(StageMetrics { name: "claude_detection".into(), duration: started.elapsed(), error: info.as_ref().err().map(|e| e.to_string()) });
+        let info = match info {
+            Ok(i) => i,
+            Err(e) => {
+                log.warn("Claude detection returned error", &[("error", &e.to_string())]);
+                return Err(e);
+            }
+        };
+        let fp = self.fingerprint.clone();
+        let info_clone = info.clone();
+        let scope_owned = s.clone();
+        let images_len = images.len();
+        result = tokio::task::spawn_blocking(move || {
+            let scoped = cards_refs_for_scope(&cards, &scope_owned);
+            let p = Pipeline { fingerprint: fp, claude: None };
+            p.resolve_refs(&mut result, &info_clone, &scoped, &scope_owned, &prepared);
+            result
+        })
+        .await
+        .map_err(|e| DetectError::Claude(format!("matching failed: {e}")))?;
+        if include_processed {
+            result.processed_image = Some(image.to_vec());
+        }
+        result.metrics.total = total_start.elapsed();
+        log.info(
+            "Claude detection complete",
+            &[
+                ("status", result.status.as_str()),
+                ("model", &info.model_used),
+                ("images", &images_len.to_string()),
+                ("game_hint", &game_hint),
+                ("language_hint", &lang_hint),
+                ("cache_read_tokens", &info.cache_read_tokens.to_string()),
+                ("cache_created_tokens", &info.cache_creation_tokens.to_string()),
+                ("top_match", result.best_name()),
+                ("confidence", &go_float(result.best_confidence())),
+            ],
+        );
+        Ok(result)
+    }
+
     /// The part of detectClaude after the vision call: catalog matching, the
     /// fingerprint tie-break, the scope conflict and the status.
+    #[cfg(test)]
     pub fn resolve(&self, result: &mut DetectionResult, info: &DetectedCardInfo, cards: &[Card], s: &ScanScope, prepared: &Img) {
-        let info = info.clone();
-        result.ocr_text = format_claude_text(&info);
-        result.top_matches = match_cards_with_claude(&info, cards);
-        self.fingerprint_tie_break(result, cards, prepared, !normalize_collector_num(&info.collector_number).is_empty());
-        if let Some(conflict) = detection_scope_conflict(s, &info) {
+        let refs: Vec<&Card> = cards.iter().collect();
+        self.resolve_refs(result, info, &refs, s, prepared);
+    }
+
+    fn resolve_refs(&self, result: &mut DetectionResult, info: &DetectedCardInfo, cards: &[&Card], s: &ScanScope, prepared: &Img) {
+        result.ocr_text = format_claude_text(info);
+        result.top_matches = match_card_refs_with_claude(info, cards);
+        self.fingerprint_tie_break_refs(result, cards, prepared, !normalize_collector_num(&info.collector_number).is_empty());
+        if let Some(conflict) = detection_scope_conflict(s, info) {
             result.status = if conflict.field == "game" { Status::GameConflict } else { Status::LanguageConflict };
             result.conflict = Some(conflict);
             for m in &mut result.top_matches {
@@ -289,7 +409,7 @@ impl Pipeline {
     }
 
     /// applyFingerprintTieBreak.
-    fn fingerprint_tie_break(&self, result: &mut DetectionResult, cards: &[Card], prepared: &Img, collector_known: bool) {
+    fn fingerprint_tie_break_refs(&self, result: &mut DetectionResult, cards: &[&Card], prepared: &Img, collector_known: bool) {
         let Some(fp) = &self.fingerprint else { return };
         let Some(top) = result.top_matches.first() else { return };
         if top.card.id.is_empty() {
@@ -297,7 +417,7 @@ impl Pipeline {
         }
         let group_key = |c: &Card| if collector_known { fingerprint_group_key(c) } else { format!("{}\0{}", normalize_match_text(&c.name), normalize_match_text(&c.language)) };
         let key = group_key(&top.card);
-        let group: Vec<&Card> = cards.iter().filter(|c| c.phash.is_some() && group_key(c) == key).collect();
+        let group: Vec<&Card> = cards.iter().copied().filter(|c| c.phash.is_some() && group_key(c) == key).collect();
         if group.is_empty() {
             return;
         }
@@ -317,10 +437,16 @@ impl Pipeline {
         let mut ranked: Vec<(&Card, i64)> = group.iter().map(|c| (*c, hamming_distance(hash, c.phash.unwrap() as u64))).collect();
         ranked.sort_by_key(|r| r.1);
         if ranked[0].1 <= fp.high_conf && (ranked.len() == 1 || ranked[1].1 - ranked[0].1 >= 3) {
-            let top = &mut result.top_matches[0];
-            top.card = ranked[0].0.clone();
-            top.confidence = if collector_known { 99.0 } else { 92.0 };
-            top.needs_review = false;
+            let winner = ranked[0].0;
+            let conf = if collector_known { 99.0 } else { 92.0 };
+            if let Some(pos) = result.top_matches.iter().position(|m| m.card.id == winner.id) {
+                result.top_matches.swap(0, pos);
+                result.top_matches[0].confidence = conf;
+                result.top_matches[0].needs_review = false;
+            } else {
+                result.top_matches.insert(0, CardMatch { card: winner.clone(), confidence: conf, needs_review: false });
+                result.top_matches.truncate(5);
+            }
             return;
         }
         result.top_matches[0].needs_review = true;
@@ -328,7 +454,7 @@ impl Pipeline {
 }
 
 fn fingerprint_group_key(c: &Card) -> String {
-    format!("{}\0{}\0{}", normalize_match_text(&c.name), collector_variant_base(&c.collector_number), normalize_match_text(&c.language))
+    format!("{}\0{}\0{}", normalize_match_text(&c.name), norm_variant_key(&c.collector_number), normalize_match_text(&c.language))
 }
 
 const FINISH_MARKERS: [&str; 11] = ["rainbow", "cold", "gold", "parallel", "alternate", "alt art", "reverse", "etched", "showcase", "borderless", "extended"];
@@ -457,25 +583,32 @@ fn by_evidence(a: &Scored, b: &Scored) -> std::cmp::Ordering {
 }
 
 fn related(a: &str, b: &str) -> bool {
-    a == b || a.contains(b) || b.contains(a)
+    !a.is_empty() && !b.is_empty() && (a == b || a.contains(b) || b.contains(a))
 }
 
 /// matchCardsWithClaude.
-#[allow(clippy::if_same_then_else)] // branch order mirrors Go's matchCardsWithClaude
+#[cfg(test)]
 pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<CardMatch> {
+    let refs: Vec<&Card> = cards.iter().collect();
+    match_card_refs_with_claude(info, &refs)
+}
+
+#[allow(clippy::if_same_then_else)] // branch order mirrors Go's matchCardsWithClaude
+fn match_card_refs_with_claude(info: &DetectedCardInfo, cards: &[&Card]) -> Vec<CardMatch> {
     let norm_name = normalize_match_text(&info.name);
     let compact_name = compact_match_text(&norm_name);
     let folded_name = fold_voicing(&norm_name);
     let collector = normalize_collector_num(&info.collector_number);
     let collector_base = collector_base_key(&collector);
     let collector_canonical = collector_canonical_key(&info.collector_number);
+    let norm_collector_base = norm_variant_key(&info.collector_number);
     let claude_set = normalize_match_text(&info.set);
     let claude_set_code = normalize_match_text(&info.set_code);
     let claude_variant = normalize_match_text(&info.variant);
     let mut set_totals = printed_set_total(&collector).map(|_| SetTotalIndex::default());
 
     let mut candidates: Vec<Scored> = Vec::new();
-    for (index, card) in cards.iter().enumerate() {
+    for (index, &card) in cards.iter().enumerate() {
         if !card.is_catalog_active() {
             continue;
         }
@@ -488,18 +621,27 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
         if let Some(t) = set_totals.as_mut() {
             t.add(index, &card_set_code, &card_set, card.set_total);
         }
-        let (variant_matched, variant_conflict) = variant_evidence(&claude_variant, &normalize_match_text(&card.variant));
 
-        let name_eq = |n: &str| n == norm_name || (!compact_name.is_empty() && compact_match_text(n) == compact_name);
+        let name_eq = |n: &str| (!norm_name.is_empty() && n == norm_name) || (!compact_name.is_empty() && compact_match_text(n) == compact_name);
         let name_matched = name_eq(&card_name) || card.localized_names.iter().any(|l| name_eq(&normalize_match_text(l)));
-        let mut folded_matched = !name_matched && !folded_name.is_empty() && fold_voicing(&card_name) == folded_name;
-        if !name_matched && !folded_matched {
-            folded_matched = card.localized_names.iter().any(|l| !folded_name.is_empty() && fold_voicing(&normalize_match_text(l)) == folded_name);
+        let check_fold = !folded_name.is_empty() && folded_name != norm_name;
+        let mut folded_matched = !name_matched && !folded_name.is_empty() && (if check_fold || !card_name.is_ascii() { fold_voicing(&card_name) == folded_name } else { card_name == folded_name });
+        if !name_matched && !folded_matched && !folded_name.is_empty() {
+            folded_matched = card.localized_names.iter().any(|l| {
+                let ln = normalize_match_text(l);
+                (if check_fold || !ln.is_ascii() { fold_voicing(&ln) } else { ln }) == folded_name
+            });
         }
         let mut partial_name = false;
         if !name_matched && !compact_name.is_empty() {
             let cc = compact_match_text(&card_name);
             partial_name = !cc.is_empty() && (cc.contains(&compact_name) || compact_name.contains(&cc));
+            if !partial_name {
+                partial_name = card.localized_names.iter().any(|l| {
+                    let lc = compact_match_text(&normalize_match_text(l));
+                    !lc.is_empty() && (lc.contains(&compact_name) || compact_name.contains(&lc))
+                });
+            }
         }
 
         let (mut collector_matched, mut partial_collector) = (false, false);
@@ -525,15 +667,19 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
                 let (c1, c2) = (extract_numerator(&collector), extract_numerator(&card_collector));
                 let (kn1, kn2) = (collector_number_key(&c1), collector_number_key(&c2));
                 let (cn1, cn2) = (collector_canonical_key(&c1), collector_canonical_key(&c2));
-                if (!kn1.is_empty() && kn1 == kn2) || (!cn1.is_empty() && cn1 == cn2) {
+                let (kl1, kl2) = (collector_lettered_key(&c1), collector_lettered_key(&c2));
+                if (!kn1.is_empty() && kn1 == kn2) || (!cn1.is_empty() && cn1 == cn2) || (!kl1.is_empty() && kl1 == kl2) {
                     collector_matched = true;
                 }
-            } else if (!k1.is_empty() && k1 == k2) || collector == card_collector || (!collector_canonical.is_empty() && collector_canonical == card_collector_canonical) {
-                collector_matched = true;
-            } else if !collector_canonical.is_empty() && card_collector_canonical.contains('-') && collector_canonical_key(card_collector_canonical.split('-').next().unwrap()) == collector_canonical {
-                partial_collector = true;
-            } else if !collector_base.is_empty() && collector_base == card_collector_base && !has_collector_variant_suffix(&collector) && has_collector_variant_suffix(&card_collector) {
-                partial_collector = true;
+            } else {
+                let (kl1, kl2) = (collector_lettered_key(&collector), collector_lettered_key(&card_collector));
+                if (!k1.is_empty() && k1 == k2) || (!kl1.is_empty() && kl1 == kl2) || collector == card_collector || (!collector_canonical.is_empty() && collector_canonical == card_collector_canonical) {
+                    collector_matched = true;
+                } else if !collector_canonical.is_empty() && card_collector_canonical.contains('-') && collector_canonical_key(card_collector_canonical.split('-').next().unwrap()) == collector_canonical {
+                    partial_collector = true;
+                } else if !collector_base.is_empty() && collector_base == card_collector_base && !has_collector_variant_suffix(&collector) && has_collector_variant_suffix(&card_collector) {
+                    partial_collector = true;
+                }
             }
         }
 
@@ -571,6 +717,7 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
         } else {
             continue;
         };
+        let (variant_matched, variant_conflict) = variant_evidence(&claude_variant, &normalize_match_text(&card.variant));
         if info.confidence < MIN_CONFIDENT_READ {
             needs_review = true;
             if score > 80.0 {
@@ -642,7 +789,7 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
             let other = candidates[i].card.clone();
             let other_full = collector_canonical_key(&other.collector_number);
             let mut flag = false;
-            if !other_full.is_empty() && has_collector_variant_suffix(&other.collector_number) && normalize_collector_num(&other.collector_number) != normalize_collector_num(&top_card.collector_number) && collector_variant_base(&other.collector_number) == collector_canonical {
+            if !other_full.is_empty() && has_collector_variant_suffix(&other.collector_number) && !has_collector_variant_suffix(&info.collector_number) && normalize_collector_num(&other.collector_number) != normalize_collector_num(&top_card.collector_number) && norm_variant_key(&other.collector_number) == norm_collector_base {
                 flag = true;
             } else if top_total_consistent && !same_product(&other, &top_card) && evidence(&other, printed.unwrap()) == Verdict::Inconsistent {
                 continue;
@@ -657,7 +804,7 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
                 flag = true;
             } else if !top_collector.is_empty() && other_full == top_collector && (same_product(&other, &top_card) || !top_set_exact) {
                 let other_name = compact_match_text(&normalize_match_text(&other.name));
-                flag = other_name != top_name && (other_name.contains(&top_name) || top_name.contains(&other_name));
+                flag = !other_name.is_empty() && !top_name.is_empty() && other_name != top_name && (other_name.contains(&top_name) || top_name.contains(&other_name));
             }
             if flag {
                 candidates[0].needs_review = true;
@@ -675,7 +822,10 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
                 break;
             }
             if logical_card_key(&candidates[i].card) != top_key {
-                if candidates[0].set_exact && candidates[0].collector_exact {
+                if candidates[0].set_exact
+                    && candidates[0].collector_exact
+                    && !(candidates[i].set_exact && candidates[i].collector_exact && candidates[i].confidence == candidates[0].confidence)
+                {
                     continue;
                 }
                 candidates[0].needs_review = true;
@@ -700,7 +850,15 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
         && top.needs_review
     {
         let top_name = compact_match_text(&normalize_match_text(&top.card.name));
-        let count = cards.iter().filter(|c| c.is_catalog_active() && same_product(c, &top.card) && related(&compact_match_text(&normalize_match_text(&c.name)), &top_name)).count();
+        let top_set_id = set_identity(&top.card);
+        let same_set = |c: &Card| {
+            if !top.card.set_code.trim().is_empty() && !c.set_code.trim().is_empty() {
+                set_identity(c) == top_set_id
+            } else {
+                same_product(c, &top.card)
+            }
+        };
+        let count = cards.iter().filter(|c| c.is_catalog_active() && same_set(c) && related(&compact_match_text(&normalize_match_text(&c.name)), &top_name)).count();
         if count == 1 && !unresolved_variant_conflict(top.variant_conflict, &top.card.variant) {
             candidates[0].needs_review = false;
         }
@@ -708,7 +866,7 @@ pub fn match_cards_with_claude(info: &DetectedCardInfo, cards: &[Card]) -> Vec<C
 
     candidates.truncate(5);
     let mut out: Vec<CardMatch> = candidates.into_iter().map(|c| CardMatch { card: c.card, confidence: c.confidence, needs_review: c.needs_review }).collect();
-    if out.is_empty() && !info.name.is_empty() {
+    if out.is_empty() && !info.name.trim().is_empty() {
         let card = Card {
             name: info.name.clone(),
             set: info.set.clone(),

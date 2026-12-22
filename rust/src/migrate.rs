@@ -236,7 +236,11 @@ pub async fn apply(pool: &PgPool, path: &str) -> Result<(), String> {
     d.lock().await.map_err(|e| format!("could not apply migrations: {e}"))?;
     let result = d.up(dir, &source).await;
     let unlock = d.unlock().await;
-    let result = result.and(unlock);
+    if unlock.is_err() {
+        // An aborted explicit transaction blocks pg_advisory_unlock; close the connection so Postgres drops the session lock.
+        let _ = d.conn.detach().close().await;
+        return Err(format!("could not apply migrations: {}", result.and(unlock).unwrap_err()));
+    }
     if let Err(err) = result {
         return Err(match d.version().await {
             Err(v) => format!("could not apply migrations (and failed to get version): {err} (version error: {v})"),

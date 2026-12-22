@@ -38,15 +38,15 @@ const PASSWORD_TOO_SHORT: &str = "Password must be at least 12 characters";
 const LOGIN_FAILED: &str = "Invalid email or password, or the email is not verified yet";
 const FORM_LIMIT: usize = 1 << 20;
 
-/// canonicalEmail: a bare RFC 5322 address, lower-cased.
+/// canonicalEmail: a bare RFC 5322 address, lower-cased and length-bounded.
 pub fn canonical_email(raw: &str) -> Option<String> {
     let t = raw.trim();
-    if t.is_empty() || t.contains(['\r', '\n', '\0']) {
+    if t.is_empty() || t.len() > 254 || t.contains(['\r', '\n', '\0']) {
         return None;
     }
     // net/mail.ParseAddress accepting only "local@domain" with no display name.
     let (local, domain) = t.rsplit_once('@')?;
-    let atext = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c) || !c.is_ascii();
+    let atext = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c) || (!c.is_ascii() && !c.is_control() && !c.is_whitespace());
     let dot_atom = |s: &str| !s.is_empty() && s.split('.').all(|p| !p.is_empty() && p.chars().all(atext));
     if !dot_atom(local) || !dot_atom(domain) {
         return None;
@@ -55,15 +55,11 @@ pub fn canonical_email(raw: &str) -> Option<String> {
 }
 
 pub fn hash_token(token: &str) -> String {
-    hex(&Sha256::digest(token.as_bytes()))
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    hex::encode(Sha256::digest(token.as_bytes()))
 }
 
 fn generate_token() -> String {
-    hex(&rand::random::<[u8; 32]>())
+    hex::encode(rand::random::<[u8; 32]>())
 }
 
 fn internal() -> Response {
@@ -78,7 +74,10 @@ pub async fn auth_page(State(app): State<App>, req: Request) -> Response {
 
 pub async fn login(State(app): State<App>, req: Request) -> Response {
     let ip = client_ip(&req);
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let submitted = form.get("email");
     let email = submitted.trim().to_lowercase();
     let password = form.get("password");
@@ -147,7 +146,10 @@ pub async fn logout(State(app): State<App>, req: Request) -> Response {
 }
 
 pub async fn register(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let (email, password, confirm) = (form.get("email"), form.get("password"), form.get("confirm_password"));
     if email.is_empty() || password.is_empty() || confirm.is_empty() {
         return http_error(StatusCode::BAD_REQUEST, "Email and password are required");
@@ -184,15 +186,24 @@ pub async fn register(State(app): State<App>, req: Request) -> Response {
                     return internal();
                 }
             } else {
-                match sqlx::query("UPDATE users SET password_hash = $1, verification_token = $2, verification_expires_at = NOW() + INTERVAL '24 hours', last_email_sent_at = NOW() WHERE email = $3 AND is_verified = FALSE")
+                match sqlx::query(
+                    "UPDATE users SET password_hash = $1, verification_token = $2, verification_expires_at = NOW() + INTERVAL '24 hours', last_email_sent_at = NOW()
+                     WHERE email = $3 AND is_verified = FALSE AND (last_email_sent_at IS NULL OR last_email_sent_at <= NOW() - INTERVAL '5 minutes')",
+                )
                     .bind(&hash)
                     .bind(hash_token(&token))
                     .bind(&email)
                     .execute(db)
                     .await
                 {
-                    Ok(r) if r.rows_affected() > 0 => crate::service::mail::send_confirmation(&app, &email, &token),
-                    Ok(_) => {}
+                    Ok(r) if r.rows_affected() > 0 => crate::service::mail::send_confirmation(&email, &token),
+                    Ok(_) => {
+                        // A concurrent resend refreshed last_email_sent_at; still persist the new password.
+                        if let Err(e) = sqlx::query("UPDATE users SET password_hash = $1 WHERE email = $2 AND is_verified = FALSE").bind(&hash).bind(&email).execute(db).await {
+                            crate::log::error("Failed to update unverified registration", &[("error", &e.to_string())]);
+                            return internal();
+                        }
+                    }
                     Err(e) => {
                         crate::log::error("Failed to update unverified registration", &[("error", &e.to_string())]);
                         return internal();
@@ -210,7 +221,7 @@ pub async fn register(State(app): State<App>, req: Request) -> Response {
                 .await
             {
                 Ok(r) if r.rows_affected() > 0 => {
-                    crate::service::mail::send_confirmation(&app, &email, &token);
+                    crate::service::mail::send_confirmation(&email, &token);
                     crate::service::audit::log(&app, "", "USER_REGISTER", None);
                 }
                 Ok(_) => {}
@@ -239,7 +250,10 @@ pub async fn register(State(app): State<App>, req: Request) -> Response {
 }
 
 pub async fn resend(State(app): State<App>, req: Request) -> Response {
-    let (_, form) = parse(req, FORM_LIMIT).await;
+    let (_, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let submitted = form.get("email");
     if submitted.trim().is_empty() {
         return http_error(StatusCode::BAD_REQUEST, "Email is required");
@@ -261,16 +275,19 @@ pub async fn resend(State(app): State<App>, req: Request) -> Response {
         return StatusCode::OK.into_response();
     }
     let token = generate_token();
-    if sqlx::query("UPDATE users SET verification_token = $1, verification_expires_at = NOW() + INTERVAL '24 hours', last_email_sent_at = NOW() WHERE id = $2::uuid AND is_verified = FALSE")
-        .bind(hash_token(&token))
-        .bind(&uid)
-        .execute(db)
-        .await
-        .is_err()
+    match sqlx::query(
+        "UPDATE users SET verification_token = $1, verification_expires_at = NOW() + INTERVAL '24 hours', last_email_sent_at = NOW()
+         WHERE id = $2::uuid AND is_verified = FALSE AND (last_email_sent_at IS NULL OR last_email_sent_at <= NOW() - INTERVAL '5 minutes')",
+    )
+    .bind(hash_token(&token))
+    .bind(&uid)
+    .execute(db)
+    .await
     {
-        return internal();
+        Ok(r) if r.rows_affected() > 0 => crate::service::mail::send_confirmation(&stored, &token),
+        Ok(_) => {}
+        Err(_) => return internal(),
     }
-    crate::service::mail::send_confirmation(&app, &stored, &token);
     StatusCode::OK.into_response()
 }
 
@@ -284,7 +301,10 @@ pub async fn confirm_page(State(app): State<App>, req: Request) -> Response {
 }
 
 pub async fn confirm(State(app): State<App>, req: Request) -> Response {
-    let (_, form): (_, Form) = parse(req, FORM_LIMIT).await;
+    let (_, form): (_, Form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let token = form.get("token");
     if token.is_empty() {
         return http_error(StatusCode::BAD_REQUEST, "Missing token");

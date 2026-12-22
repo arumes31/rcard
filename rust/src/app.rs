@@ -53,7 +53,7 @@ impl Inner {
     pub fn new(cfg: Config, db: Option<PgPool>, templates: Templates, build_version: String, static_dir: String) -> Inner {
         Inner {
             codec: Codec::new(&cfg.session_key),
-            csrf: Csrf::new(&cfg.session_key, cfg.secure_cookies, 20 << 20),
+            csrf: Csrf::new(&cfg.session_key, cfg.secure_cookies, 1 << 20),
             limits: RateLimits::from_env(),
             logins: LoginLimiter::default(),
             proxy: ProxyConfig::from_env(),

@@ -22,8 +22,8 @@
 //! log in (or register), open the scanner, upload the fixture, wait for the result and
 //! require the exact expected card ID and name.
 //!
-//!   ui_scan --base-url http://localhost:18066 --fixture card.jpg \
-//!     --expected-id <canonical-card-id> --expected-name <exact-card-name>
+//!   RCARD_PASSWORD=<password> ui_scan --base-url http://localhost:18066 \
+//!     --fixture card.jpg --expected-id <canonical-card-id> --expected-name <exact-card-name>
 #[allow(dead_code)]
 mod goflag;
 
@@ -39,7 +39,6 @@ use std::time::Duration;
 
 const DEFAULT_BASE_URL: &str = "http://localhost:18066";
 const DEFAULT_EMAIL: &str = "rcard-ui-smoke@example.invalid";
-const DEFAULT_PASSWORD: &str = "RcardSmoke!2026";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
 const LOGIN_EMAIL: &str = "#login-email";
@@ -84,7 +83,7 @@ const USAGE: &str = "Usage of ui_scan:
   -lang string
     \tscanner language code selected before the scan (default \"eng\")
   -password string
-    \ttest account password (default \"RcardSmoke!2026\")
+    \ttest account password (or RCARD_PASSWORD)
   -register
     \tregister the account if login fails (default true)
   -screenshot string
@@ -175,7 +174,7 @@ fn parse_flags(args: &[String]) -> Result<Config, String> {
     let mut cfg = Config {
         base_url: f.str("base-url", DEFAULT_BASE_URL),
         email: f.str("email", DEFAULT_EMAIL),
-        password: f.str("password", DEFAULT_PASSWORD),
+        password: f.str("password", &std::env::var("RCARD_PASSWORD").unwrap_or_default()),
         fixture: f.str("fixture", ""),
         expected_id: f.str("expected-id", ""),
         expected_name: f.str("expected-name", ""),
@@ -403,7 +402,7 @@ fn page_url(base_url: &str, path: &str) -> String {
 
 async fn authenticate(page: &Page, cfg: &Config) -> Result<(), String> {
     if !cfg.verification_token.is_empty() {
-        verify_account(page, &cfg.base_url, &cfg.verification_token).await.map_err(|err| format!("verifying pre-registered account: {err}"))?;
+        verify_account(page, &cfg.base_url, &cfg.verification_token, &cfg.password).await.map_err(|err| format!("verifying pre-registered account: {err}"))?;
     }
     async {
         page.goto(page_url(&cfg.base_url, "/auth")).await.map_err(e)?;
@@ -471,11 +470,12 @@ async fn register(page: &Page, email: &str, password: &str) -> Result<(), String
     Ok(())
 }
 
-async fn verify_account(page: &Page, base_url: &str, token: &str) -> Result<(), String> {
+async fn verify_account(page: &Page, base_url: &str, token: &str, password: &str) -> Result<(), String> {
     let confirm = format!("{}?token={}", page_url(base_url, "/auth/confirm"), url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>());
     let submit = r#"form[hx-post="/auth/confirm"] button[type="submit"]"#;
     async {
         page.goto(confirm).await.map_err(e)?;
+        set_value(page, "#confirm-password", password).await?;
         click(page, submit).await?;
         poll(page, "document.querySelector('#confirm-content')?.textContent.includes('Identity Verified') === true", Duration::from_secs(15), Duration::from_millis(50)).await
     }
@@ -789,12 +789,14 @@ mod tests {
     fn parse_flags_rejects_invalid_configuration() {
         let fixture = fixture();
         let missing = temp_dir().join("missing.jpg").to_string_lossy().into_owned();
+        let pw = format!("pw-{}", rand::random::<u64>());
         let cases: &[(&str, Vec<&str>, &str)] = &[
-            ("unsupported base url scheme", vec!["-base-url", "ftp://localhost", "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name"], "scheme must be http or https"),
-            ("unsupported game", vec!["-fixture", &fixture, "-expected-id", "id", "-expected-name", "name", "-game", "chess"], "unsupported game"),
-            ("missing fixture", vec!["-fixture", &missing, "-expected-id", "id", "-expected-name", "name"], "checking fixture"),
-            ("missing expected id", vec!["-fixture", &fixture, "-expected-name", "name"], "expected id must not be empty"),
-            ("missing expected name", vec!["-fixture", &fixture, "-expected-id", "id"], "expected name must not be empty"),
+            ("unsupported base url scheme", vec!["-base-url", "ftp://localhost", "-password", &pw, "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name"], "scheme must be http or https"),
+            ("unsupported game", vec!["-password", &pw, "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name", "-game", "chess"], "unsupported game"),
+            ("missing password", vec!["-password", "", "-fixture", &fixture, "-expected-id", "id", "-expected-name", "name"], "password must not be empty"),
+            ("missing fixture", vec!["-password", &pw, "-fixture", &missing, "-expected-id", "id", "-expected-name", "name"], "checking fixture"),
+            ("missing expected id", vec!["-password", &pw, "-fixture", &fixture, "-expected-name", "name"], "expected id must not be empty"),
+            ("missing expected name", vec!["-password", &pw, "-fixture", &fixture, "-expected-id", "id"], "expected name must not be empty"),
         ];
         for (name, a, want) in cases {
             let err = parse_flags(&args(a)).expect_err(name);

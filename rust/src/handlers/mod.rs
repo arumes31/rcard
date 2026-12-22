@@ -21,17 +21,17 @@
 //! internal/handlers. Every handler takes the shared App and the request; helpers
 //! here mirror Go's r.FormValue, h.render and http.Redirect.
 use crate::{
-    app::{App, Inner, html},
+    app::{Inner, html},
     auth::UserId,
     gotmpl::V,
     web::http_error,
 };
+pub use crate::web::redirect;
 use axum::{
-    body::Bytes,
-    extract::{Request, State},
+    extract::Request,
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 
 pub mod auth;
@@ -96,7 +96,7 @@ pub async fn render(app: &Inner, parts: &Parts, name: &str, data: V) -> Response
         return no_cache(http_error(StatusCode::SERVICE_UNAVAILABLE, "Service temporarily unavailable"));
     };
     if let Some(uid) = user_id(parts) {
-        let row: Result<(i32, String, String), _> = sqlx::query_as("SELECT xp, rank_title, currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_one(db).await;
+        let row: Result<(i32, String, String), _> = sqlx::query_as("SELECT COALESCE(xp, 0), COALESCE(rank_title, 'Novice Collector'), COALESCE(currency, 'EUR') FROM users WHERE id = $1::uuid").bind(&uid).fetch_one(db).await;
         let (xp, rank, mut currency) = row.unwrap_or_else(|e| {
             crate::log::warn("Failed to fetch user gamification data for render", &[("user_id", &uid), ("error", &e.to_string())]);
             (0, String::new(), String::new())
@@ -155,50 +155,16 @@ pub fn sniff(b: &[u8]) -> Option<&'static str> {
     Some("application/octet-stream")
 }
 
-/// net/http htmlEscape (used by http.Redirect's body).
-fn redirect_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
-
-/// http.Redirect: a short HTML body for GET and HEAD requests.
-pub fn redirect(method: &Method, to: &str, status: StatusCode) -> Response {
-    let mut res = if *method == Method::GET || *method == Method::HEAD {
-        let body = format!("<a href=\"{}\">{}</a>.\n\n", redirect_escape(to), status.canonical_reason().unwrap_or(""));
-        let mut r = (status, body).into_response();
-        r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
-        r
-    } else {
-        status.into_response()
-    };
-    res.headers_mut().insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
-    res
-}
-
 /// Parsed request values with r.FormValue semantics: body values first, then the query.
 #[derive(Default, Clone)]
 pub struct Form {
     pub body: Vec<(String, String)>,
     pub query: Vec<(String, String)>,
-    /// Uploaded files: (field, filename, content type, bytes).
-    pub files: Vec<(String, String, String, Bytes)>,
 }
 
 impl Form {
     pub fn get(&self, k: &str) -> String {
         self.body.iter().chain(self.query.iter()).find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default()
-    }
-    /// r.PostFormValue: body only.
-    #[allow(dead_code)] // the r.Form accessors stay complete; not every one has a caller
-    pub fn post(&self, k: &str) -> String {
-        self.body.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default()
-    }
-    #[allow(dead_code)]
-    pub fn all(&self, k: &str) -> Vec<String> {
-        self.body.iter().chain(self.query.iter()).filter(|(n, _)| n == k).map(|(_, v)| v.clone()).collect()
-    }
-    #[allow(dead_code)]
-    pub fn file(&self, k: &str) -> Option<&(String, String, String, Bytes)> {
-        self.files.iter().find(|f| f.0 == k)
     }
 }
 
@@ -210,39 +176,36 @@ pub fn query_get(parts: &Parts, k: &str) -> String {
     query(parts).into_iter().find(|(n, _)| n == k).map(|(_, v)| v).unwrap_or_default()
 }
 
-/// Splits the request and parses its form like r.ParseMultipartForm (errors leave values empty).
-pub async fn parse(req: Request, limit: usize) -> (Parts, Form) {
+/// Splits the request and parses its form, returning 413/400 on oversized or malformed bodies.
+pub async fn parse(req: Request, limit: usize) -> Result<(Parts, Form), Response> {
     let (parts, body) = req.into_parts();
     let mut form = Form { query: query(&parts), ..Default::default() };
     if !matches!(parts.method, Method::POST | Method::PUT | Method::PATCH) {
-        return (parts, form);
+        return Ok((parts, form));
     }
     let ct = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(bytes) = axum::body::to_bytes(body, limit).await else { return (parts, form) };
+    let bytes = axum::body::to_bytes(body, limit).await.map_err(|_| http_error(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"))?;
     if ct.starts_with("application/x-www-form-urlencoded") {
         form.body = url::form_urlencoded::parse(&bytes).into_owned().collect();
-    } else if ct.starts_with("multipart/form-data")
-        && let Ok(boundary) = multer::parse_boundary(&ct) {
-            let stream = futures_util::stream::once(async move { Ok::<_, std::io::Error>(bytes) });
-            let mut mp = multer::Multipart::new(stream, boundary);
-            while let Ok(Some(field)) = mp.next_field().await {
-                let name = field.name().unwrap_or("").to_string();
-                match field.file_name().map(str::to_string) {
-                    Some(fname) => {
-                        let ctype = field.content_type().map(|m| m.to_string()).unwrap_or_default();
-                        if let Ok(data) = field.bytes().await {
-                            form.files.push((name, fname, ctype, data));
-                        }
-                    }
-                    None => {
-                        if let Ok(v) = field.text().await {
-                            form.body.push((name, v));
-                        }
+    } else if ct.starts_with("multipart/form-data") {
+        let boundary = multer::parse_boundary(&ct).map_err(|_| http_error(StatusCode::BAD_REQUEST, "Invalid form submission"))?;
+        let stream = futures_util::stream::once(async move { Ok::<_, std::io::Error>(bytes) });
+        let mut mp = multer::Multipart::new(stream, boundary);
+        loop {
+            match mp.next_field().await {
+                Ok(Some(field)) => {
+                    let name = field.name().unwrap_or("").to_string();
+                    if field.file_name().is_none() {
+                        let v = field.text().await.map_err(|_| http_error(StatusCode::BAD_REQUEST, "Invalid form submission"))?;
+                        form.body.push((name, v));
                     }
                 }
+                Ok(None) => break,
+                Err(_) => return Err(http_error(StatusCode::BAD_REQUEST, "Invalid form submission")),
             }
         }
-    (parts, form)
+    }
+    Ok((parts, form))
 }
 
 /// cmd/rcard canonicalFragmentRedirectMiddleware: full-page GETs of fragment routes
@@ -286,10 +249,4 @@ pub async fn canonical_redirect(req: Request, next: Next) -> Response {
     values.sort_by(|a, b| a.0.cmp(b.0));
     let q: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(values.iter().map(|(k, v)| (*k, v.as_str()))).finish();
     redirect(req.method(), &format!("/?{q}"), StatusCode::SEE_OTHER)
-}
-
-/// Placeholder for a route whose port has not landed yet.
-pub async fn not_ported(State(_): State<App>, req: Request) -> Response {
-    crate::log::error("route not ported", &[("path", req.uri().path())]);
-    http_error(StatusCode::NOT_IMPLEMENTED, "Not implemented")
 }

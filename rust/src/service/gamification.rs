@@ -64,7 +64,7 @@ async fn apply_xp(db: Option<&PgPool>, uid: &str, delta: i32) -> Result<(i32, St
         return Err(NEED_USER.into());
     }
     let mut tx = db.begin().await.map_err(|e| format!("gamification: begin XP transaction: {e}"))?;
-    let xp: i32 = sqlx::query_scalar("UPDATE users SET xp = GREATEST(xp + $1, 0) WHERE id = $2::uuid RETURNING xp")
+    let xp: i32 = sqlx::query_scalar("UPDATE users SET xp = GREATEST(COALESCE(xp, 0) + $1, 0) WHERE id = $2::uuid RETURNING xp")
         .bind(delta)
         .bind(uid)
         .fetch_one(&mut *tx)
@@ -84,7 +84,7 @@ pub async fn record_heartbeat(db: Option<&PgPool>, uid: &str) -> Result<(i32, St
     let mut tx = db.begin().await.map_err(|e| format!("gamification: begin heartbeat transaction: {e}"))?;
     let awarded: Option<i32> = sqlx::query_scalar(
         "UPDATE users
-		 SET xp = xp + $1, last_heartbeat_at = CURRENT_TIMESTAMP
+		 SET xp = COALESCE(xp, 0) + $1, last_heartbeat_at = CURRENT_TIMESTAMP
 		 WHERE id = $2::uuid AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= CURRENT_TIMESTAMP - INTERVAL '15 minutes')
 		 RETURNING xp",
     )
@@ -107,29 +107,48 @@ pub async fn record_heartbeat(db: Option<&PgPool>, uid: &str) -> Result<(i32, St
 }
 
 pub async fn check_for_badges(db: &PgPool, uid: &str) {
-    let count: i64 = match sqlx::query_scalar("SELECT COUNT(*) FROM portfolio WHERE user_id = $1::uuid").bind(uid).fetch_one(db).await {
-        Ok(c) => c,
-        Err(e) => return crate::log::warn("Failed to check portfolio count for badges", &[("user_id", uid), ("error", &e.to_string())]),
-    };
-    if count >= 1 {
-        award_badge(db, uid, "First Pull").await;
-    }
-    let total: Decimal = match sqlx::query_scalar(
-        "
-		SELECT COALESCE(SUM(COALESCE(c.price_usd, 0)), 0)
-		FROM portfolio p
-		JOIN cards c ON p.card_id = c.id
-		WHERE p.user_id = $1::uuid",
+    let owned: Vec<String> = match sqlx::query_scalar(
+        "SELECT b.name FROM user_badges ub JOIN badges b ON b.id = ub.badge_id WHERE ub.user_id = $1::uuid AND b.name IN ('First Pull', 'High Roller')",
     )
     .bind(uid)
-    .fetch_one(db)
+    .fetch_all(db)
     .await
     {
-        Ok(v) => v,
-        Err(e) => return crate::log::warn("Failed to check portfolio value for badges", &[("user_id", uid), ("error", &e.to_string())]),
+        Ok(list) => list,
+        Err(e) => return crate::log::warn("Failed to check existing badges", &[("user_id", uid), ("error", &e.to_string())]),
     };
-    if total >= Decimal::from(10000) {
-        award_badge(db, uid, "High Roller").await;
+    let need_first = !owned.iter().any(|n| n == "First Pull");
+    let need_high = !owned.iter().any(|n| n == "High Roller");
+    if !need_first && !need_high {
+        return;
+    }
+    if need_first {
+        let count: i64 = match sqlx::query_scalar("SELECT COUNT(*) FROM portfolio WHERE user_id = $1::uuid").bind(uid).fetch_one(db).await {
+            Ok(c) => c,
+            Err(e) => return crate::log::warn("Failed to check portfolio count for badges", &[("user_id", uid), ("error", &e.to_string())]),
+        };
+        if count >= 1 {
+            award_badge(db, uid, "First Pull").await;
+        }
+    }
+    if need_high {
+        let total: Decimal = match sqlx::query_scalar(
+            "
+			SELECT COALESCE(SUM(COALESCE(c.price_usd, 0)), 0)
+			FROM portfolio p
+			JOIN cards c ON p.card_id = c.id
+			WHERE p.user_id = $1::uuid",
+        )
+        .bind(uid)
+        .fetch_one(db)
+        .await
+        {
+            Ok(v) => v,
+            Err(e) => return crate::log::warn("Failed to check portfolio value for badges", &[("user_id", uid), ("error", &e.to_string())]),
+        };
+        if total >= Decimal::from(10000) {
+            award_badge(db, uid, "High Roller").await;
+        }
     }
 }
 
@@ -138,12 +157,35 @@ pub async fn award_badge(db: &PgPool, uid: &str, badge: &str) {
     let Ok((badge_id, reward)) = sqlx::query_as::<_, (String, i32)>("SELECT id::text, xp_reward FROM badges WHERE name = $1").bind(badge).fetch_one(db).await else {
         return;
     };
-    match sqlx::query("INSERT INTO user_badges (user_id, badge_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING").bind(uid).bind(&badge_id).execute(db).await {
-        Ok(r) if r.rows_affected() > 0 => {
-            let _ = add_xp(Some(db), uid, reward).await;
+    let mut tx = match db.begin().await {
+        Ok(t) => t,
+        Err(e) => return crate::log::error("Failed to begin badge transaction", &[("badge", badge), ("user_id", uid), ("error", &e.to_string())]),
+    };
+    let inserted = match sqlx::query("INSERT INTO user_badges (user_id, badge_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING")
+        .bind(uid)
+        .bind(&badge_id)
+        .execute(&mut *tx)
+        .await
+    {
+        Ok(r) => r.rows_affected() > 0,
+        Err(e) => return crate::log::error("Failed to award badge", &[("badge", badge), ("user_id", uid), ("error", &e.to_string())]),
+    };
+    if inserted && reward > 0 {
+        let xp: i32 = match sqlx::query_scalar("UPDATE users SET xp = GREATEST(COALESCE(xp, 0) + $1, 0) WHERE id = $2::uuid RETURNING xp")
+            .bind(reward)
+            .bind(uid)
+            .fetch_one(&mut *tx)
+            .await
+        {
+            Ok(x) => x,
+            Err(e) => return crate::log::error("Failed to award badge XP", &[("badge", badge), ("user_id", uid), ("error", &e.to_string())]),
+        };
+        if let Err(e) = set_rank(&mut tx, uid, xp).await {
+            return crate::log::error("Failed to update rank after badge", &[("badge", badge), ("user_id", uid), ("error", &e)]);
         }
-        Ok(_) => {}
-        Err(e) => crate::log::error("Failed to award badge", &[("badge", badge), ("user_id", uid), ("error", &e.to_string())]),
+    }
+    if let Err(e) = tx.commit().await {
+        crate::log::error("Failed to commit badge award", &[("badge", badge), ("user_id", uid), ("error", &e.to_string())]);
     }
 }
 

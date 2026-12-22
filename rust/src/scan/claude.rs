@@ -81,12 +81,21 @@ impl Client {
         if cfg.api_key.trim().is_empty() {
             return Err("claude detect: API key is required".into());
         }
+        let endpoint = if cfg.base_url.is_empty() { DEFAULT_BASE_URL.into() } else { cfg.base_url };
+        let parsed = url::Url::parse(&endpoint).map_err(|e| format!("claude detect: invalid base URL: {e}"))?;
+        if !matches!(parsed.scheme(), "http" | "https") || !parsed.username().is_empty() || parsed.password().is_some() {
+            return Err("claude detect: base URL must use http/https without credentials".into());
+        }
         let timeout = if cfg.timeout.is_zero() { DEFAULT_TIMEOUT } else { cfg.timeout };
-        let http = reqwest::Client::builder().timeout(timeout + Duration::from_secs(5)).build().map_err(|e| e.to_string())?;
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(timeout + Duration::from_secs(5))
+            .build()
+            .map_err(|e| e.to_string())?;
         Ok(Client {
             api_key: cfg.api_key.trim().to_string(),
             model: if cfg.model.is_empty() { DEFAULT_MODEL.into() } else { cfg.model },
-            endpoint: if cfg.base_url.is_empty() { DEFAULT_BASE_URL.into() } else { cfg.base_url },
+            endpoint,
             timeout,
             prompt_caching: cfg.prompt_caching,
             http,
@@ -159,10 +168,16 @@ impl Client {
         let mut resp = req.send().await.map_err(|e| if e.is_timeout() { DetectError::Timeout } else { DetectError::Claude(format!("claude detect: request failed: {e}")) })?;
         let status = resp.status().as_u16();
         let limit = if status != 200 { 1024 } else { MAX_RESPONSE_BYTES + 1 };
+        if status == 200 && resp.content_length().is_some_and(|n| n > MAX_RESPONSE_BYTES as u64) {
+            return Err(DetectError::Claude("claude detect: response body too large".into()));
+        }
         let mut data = Vec::new();
         while data.len() < limit {
             match resp.chunk().await {
-                Ok(Some(c)) => data.extend_from_slice(&c),
+                Ok(Some(c)) => {
+                    let take = (limit - data.len()).min(c.len());
+                    data.extend_from_slice(&c[..take]);
+                }
                 Ok(None) => break,
                 Err(e) if status != 200 => {
                     let _ = e;
@@ -171,10 +186,15 @@ impl Client {
                 Err(e) => return Err(if e.is_timeout() { DetectError::Timeout } else { DetectError::Claude(format!("claude detect: read response: {e}")) }),
             }
         }
-        data.truncate(limit);
         if status != 200 {
             let body = String::from_utf8_lossy(&data).into_owned();
-            return Err(if status == 400 || status == 413 { DetectError::PayloadRejected(format!("claude detect: API status {status}: {body}")) } else { DetectError::Claude(format!("claude detect: API status {status}: {body}")) });
+            let lower = body.to_ascii_lowercase();
+            let size_400 = status == 400 && ["image", "size", "large", "pixel", "dimension", "base64", "bytes", "exceeds", "payload"].iter().any(|k| lower.contains(k));
+            return Err(if status == 413 || size_400 {
+                DetectError::PayloadRejected(format!("claude detect: API status {status}: {body}"))
+            } else {
+                DetectError::Claude(format!("claude detect: API status {status}: {body}"))
+            });
         }
         if data.len() > MAX_RESPONSE_BYTES {
             return Err(DetectError::Claude("claude detect: response body too large".into()));
@@ -433,5 +453,13 @@ mod tests {
             let c = Client::new(Config { api_key: " k ".into(), model: String::new(), base_url: String::new(), timeout: Duration::ZERO, prompt_caching: caching }).unwrap();
             assert_eq!(c.request_body(&images, "pokemon", "Japanese (ja, jpn)"), want);
         }
+    }
+
+    #[test]
+    fn rejects_invalid_base_url_schemes_or_credentials() {
+        let cfg = |base_url: &str| Config { api_key: "k".into(), model: String::new(), base_url: base_url.into(), timeout: Duration::ZERO, prompt_caching: false };
+        assert!(Client::new(cfg("ftp://example.com")).is_err());
+        assert!(Client::new(cfg("https://u:p@example.com")).is_err());
+        assert!(Client::new(cfg("https://example.com/v1/messages")).is_ok());
     }
 }

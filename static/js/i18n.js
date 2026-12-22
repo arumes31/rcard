@@ -709,7 +709,9 @@
     "measured": "gemessen",
     "or drop an image here": "oder lege hier ein Bild ab",
     "← Collection": "← Sammlung",
-    "None of these match? Adjust the crop and retry.": "Keine passende dabei? Passe den Zuschnitt an und versuche es erneut."
+    "None of these match? Adjust the crop and retry.": "Keine passende dabei? Passe den Zuschnitt an und versuche es erneut.",
+    "Request body too large": "Anfragekörper ist zu groß",
+    "Invalid form submission": "Ungültige Formularübermittlung"
   };
 
   const germanPatterns = {

@@ -2,6 +2,7 @@ services:
   rcard_app:
     container_name: rcard_app
     image: ghcr.io/arumes31/rcard:latest
+    restart: unless-stopped
     ports:
       - "${APP_PORT:-18066}:${APP_PORT:-18066}"
     environment:
@@ -92,6 +93,7 @@ services:
 
   pokget_db:
     container_name: pokget_db
+    restart: unless-stopped
     image: postgres:18-alpine@sha256:ff64c9e3bdf8e2120107d3559de8db314e8305f7e38c5105903c6295876738ff
     environment:
       - POSTGRES_USER=${DB_USER:-pokget_user}

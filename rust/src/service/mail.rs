@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 //! MailService: confirmation emails over SMTP with mandatory STARTTLS on port 587.
-use crate::app::Inner;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
     address::Envelope,
@@ -58,10 +57,9 @@ impl MailService {
 }
 
 /// Starts the send in the background; failures are logged (Go's go func in sendConfirmation).
-pub fn send_confirmation(app: &Inner, to: &str, token: &str) {
-    let _ = app;
+pub fn send_confirmation(to: &str, token: &str) {
     let (to, token) = (to.to_string(), token.to_string());
-    tokio::spawn(async move {
+    super::spawn_tracked(async move {
         if let Err(e) = send_confirmation_email(&MailService::from_env(), &to, &token).await {
             crate::log::error("Failed to send confirmation email", &[("error", &e)]);
         }

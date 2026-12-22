@@ -12,6 +12,7 @@ graphify-out
 ocr_sandbox
 node_modules
 dist
+rust/target
 npm-debug.log*
 test_results.json
 *.exe

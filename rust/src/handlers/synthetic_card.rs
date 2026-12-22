@@ -54,11 +54,7 @@ pub fn canonical_id(kind: &str, parts: &[&str]) -> Option<String> {
         h.update((p.len() as u64).to_be_bytes());
         h.update(p.as_bytes());
     }
-    Some(format!("{kind}_{}", hex(&h.finalize())))
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    Some(format!("{kind}_{}", hex::encode(h.finalize())))
 }
 
 fn or<'a>(v: &'a str, d: &'a str) -> &'a str {
@@ -76,7 +72,7 @@ pub fn generate_synthetic_card_id(c: &Card) -> String {
     let (num, lang, name) = (lower(&c.collector_number), lower(&c.language), lower(&c.name));
     let (game, set, num, lang) = (or(&game, "pokemon"), or(&set, "unknown"), or(&num, "0"), or(&lang, "en"));
     canonical_id("card", &["claude", game, set, num, lang, &name])
-        .unwrap_or_else(|| format!("card_{}", hex(&Sha256::digest(format!("{game}:{set}:{num}:{lang}:{name}")))))
+        .unwrap_or_else(|| format!("card_{}", hex::encode(Sha256::digest(format!("{game}:{set}:{num}:{lang}:{name}")))))
 }
 
 /// persistSyntheticCard: inserts the card so the collector can add it to a collection.

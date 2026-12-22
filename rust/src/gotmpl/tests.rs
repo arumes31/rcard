@@ -78,3 +78,14 @@ fn matches_go_html_template() {
     }
     assert!(failures.is_empty(), "{} mismatches:\n{}", failures.len(), failures.join("\n"));
 }
+
+#[test]
+fn hardens_urls_unquoted_attrs_and_parser() {
+    assert_eq!(render(r#"<div data-x={{.V}}>"#, V::map().set("V", "a=b c>d")), r#"<div data-x=a&#61;b&#32;c&gt;d>"#);
+    assert_eq!(render(r#"<a href="{{.U}}">"#, V::map().set("U", "javascript:alert(1)")), r##"<a href="#ZgotmplZ">"##);
+    assert_eq!(render(r#"<a href="{{.U}}">"#, V::map().set("U", "foo?bar:baz")), r#"<a href="foo?bar:baz">"#);
+    assert_eq!(render(r#"<a href="{{.U}}">"#, V::map().set("U", "café")), r#"<a href="caf%c3%a9">"#);
+    assert!(Templates::parse_files(&[("t".into(), "{{ (eq 1 1 }}".into())]).is_err());
+    assert!(Templates::parse_files(&[("t".into(), "{{ .P.StringFixed -1 }}".into())]).and_then(|t| t.render("t", &V::map().set("P", Decimal::new(125, 2)))).is_err());
+    assert_eq!(render("{{ \"ü\" }}", V::Null), "ü");
+}

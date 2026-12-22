@@ -28,7 +28,7 @@ use super::{
 use crate::{
     gotmpl::go_float,
     log,
-    prices::{bulk::{BulkSource, Update}, dec},
+    prices::{bulk::{BulkSource, Update}, dec, dec_price},
 };
 use std::{
     collections::{BTreeSet, HashMap},
@@ -38,14 +38,14 @@ use std::{
 use tokio::sync::mpsc;
 
 const BULK_BATCH: usize = 500;
-const FX_BATCH_SIZE: i64 = 20000;
-const FX_BATCH_LIMIT: usize = 200;
+const FX_BATCH_SIZE: i64 = 5000;
+const FX_BATCH_LIMIT: usize = 800;
 const FX_RETRY_LIMIT: u64 = 3;
 
 const FALLBACK_ELIGIBLE: &str = "(price_usd IS NULL OR price_usd <= 0
-		       OR price_checked_at IS NULL OR price_checked_at < NOW() - INTERVAL '2 days')";
+		       OR price_checked_at IS NULL OR price_checked_at < NOW() - INTERVAL '20 hours')";
 const FALLBACK_ELIGIBLE_C: &str = "(c.price_usd IS NULL OR c.price_usd <= 0
-       OR c.price_checked_at IS NULL OR c.price_checked_at < NOW() - INTERVAL '2 days')";
+       OR c.price_checked_at IS NULL OR c.price_checked_at < NOW() - INTERVAL '20 hours')";
 
 /// A database error with Go's fmt.Errorf prefix; the raw error stays for the retry check.
 #[derive(Debug)]
@@ -93,19 +93,21 @@ pub fn ordered_scopes<'a>(scopes: impl Iterator<Item = &'a Scope>) -> Vec<Scope>
 
 type Index<V> = HashMap<Scope, HashMap<String, V>>;
 
-fn remember<V: Clone>(index: &mut Index<V>, scope: &Scope, keys: Vec<String>, value: V) {
+fn remember<V: Clone>(index: &mut Index<V>, scope: &Scope, keys: &[String], value: V) {
     if keys.is_empty() {
         return;
     }
     let entries = index.entry(scope.clone()).or_default();
     for k in keys {
-        entries.entry(k).or_insert_with(|| value.clone());
+        if !k.starts_with('|') {
+            entries.entry(k.clone()).or_insert_with(|| value.clone());
+        }
     }
 }
 
 fn lookup<V: Clone>(index: Option<&HashMap<String, V>>, keys: &[String]) -> Option<V> {
     let index = index?;
-    keys.iter().find_map(|k| index.get(k).cloned())
+    keys.iter().filter(|k| !k.starts_with('|')).find_map(|k| index.get(k).cloned())
 }
 
 /// The fallback indexes of one scope.
@@ -197,20 +199,33 @@ pub struct Indexes {
 
 impl Indexes {
     pub fn add(&mut self, u: &Update) {
-        if !u.game.is_empty() && !u.number.is_empty() && u.usd > 0.0 {
+        let has_set_num = !u.game.is_empty() && !u.number.is_empty() && (u.usd > 0.0 || !u.rarity.is_empty());
+        if has_set_num {
             let scope = Scope::new(&u.game, &u.languages);
-            for l in &u.languages {
-                self.bound.entry(u.game.clone()).or_default().insert(l.clone());
+            let set_keys = if !u.set_code.is_empty() { price_match_keys(&u.set_code, &u.number) } else { Vec::new() };
+            let name_keys: Vec<Vec<String>> = set_name_aliases(&u.set_name).into_iter().map(|a| price_match_keys(&a, &u.number)).collect();
+            if u.usd > 0.0 {
+                for l in &u.languages {
+                    self.bound.entry(u.game.clone()).or_default().insert(l.clone());
+                }
+                if !set_keys.is_empty() {
+                    remember(&mut self.fuzzy, &scope, &set_keys, u.usd);
+                }
+                for keys in &name_keys {
+                    remember(&mut self.by_name, &scope, keys, u.usd);
+                }
+                let key = price_number_only_key(&u.number);
+                if !key.is_empty() {
+                    remember(&mut self.by_number, &scope, &[key], u.usd);
+                }
             }
-            if !u.set_code.is_empty() {
-                remember(&mut self.fuzzy, &scope, price_match_keys(&u.set_code, &u.number), u.usd);
-            }
-            for alias in set_name_aliases(&u.set_name) {
-                remember(&mut self.by_name, &scope, price_match_keys(&alias, &u.number), u.usd);
-            }
-            let key = price_number_only_key(&u.number);
-            if !key.is_empty() {
-                remember(&mut self.by_number, &scope, vec![key], u.usd);
+            if !u.rarity.is_empty() {
+                if !set_keys.is_empty() {
+                    remember(&mut self.rarity, &scope, &set_keys, u.rarity.clone());
+                }
+                for keys in &name_keys {
+                    remember(&mut self.rarity, &scope, keys, u.rarity.clone());
+                }
             }
         }
         if !u.game.is_empty() && u.number.is_empty() && !u.product_name.is_empty() && !u.set_name.is_empty() && u.usd > 0.0 {
@@ -219,20 +234,41 @@ impl Indexes {
             for alias in set_name_aliases(&u.set_name) {
                 let key = price_name_key(&alias, &u.product_name);
                 if !key.is_empty() {
-                    remember(&mut self.numberless, &scope, vec![key], u.usd);
+                    remember(&mut self.numberless, &scope, &[key], u.usd);
                 }
             }
         }
-        if !u.game.is_empty() && !u.number.is_empty() && !u.rarity.is_empty() {
-            let scope = Scope::new(&u.game, &u.languages);
-            if !u.set_code.is_empty() {
-                remember(&mut self.rarity, &scope, price_match_keys(&u.set_code, &u.number), u.rarity.clone());
-            }
-            for alias in set_name_aliases(&u.set_name) {
-                remember(&mut self.rarity, &scope, price_match_keys(&alias, &u.number), u.rarity.clone());
-            }
-        }
     }
+
+    fn take_scope(&mut self, scope: &Scope) -> (Option<HashMap<String, f64>>, Option<HashMap<String, f64>>, Option<HashMap<String, f64>>, Option<HashMap<String, f64>>, Option<HashMap<String, String>>) {
+        (
+            self.fuzzy.remove(scope),
+            self.by_name.remove(scope),
+            self.numberless.remove(scope),
+            self.by_number.remove(scope),
+            self.rarity.remove(scope),
+        )
+    }
+}
+
+fn sort_dedup_batch(batch: &mut Vec<Update>) {
+    batch.sort_by(|a, b| a.source_id.cmp(&b.source_id).then_with(|| a.source_card_id.cmp(&b.source_card_id)));
+    batch.dedup_by(|later, earlier| {
+        if later.source_id == earlier.source_id && later.source_card_id == earlier.source_card_id {
+            if earlier.usd <= 0.0 && later.usd > 0.0 {
+                earlier.usd = later.usd;
+                if earlier.variant.is_empty() {
+                    earlier.variant = std::mem::take(&mut later.variant);
+                }
+            }
+            if earlier.eur <= 0.0 && later.eur > 0.0 {
+                earlier.eur = later.eur;
+            }
+            true
+        } else {
+            false
+        }
+    });
 }
 
 fn count<V>(i: &Index<V>) -> String {
@@ -283,9 +319,10 @@ impl Worker {
                 idx.bound.entry(game).or_default().extend(languages);
             }
         }
-        let (mut rows, mut matched, mut updated) = (0i64, 0i64, 0i64);
+        let (mut rows, mut matched, mut updated, mut fuzzy_matched, mut rarity_updated) = (0i64, 0i64, 0i64, 0i64, 0i64);
         let mut batch: Vec<Update> = Vec::with_capacity(BULK_BATCH);
         let mut flush_err: Option<String> = None;
+        let mut active_scope: Option<Scope> = None;
         let (tx, rx) = mpsc::channel::<Update>(BULK_BATCH * 2);
         let producer = async {
             let r = source.fetch_prices(&tx).await;
@@ -295,9 +332,26 @@ impl Worker {
         let consumer = async {
             let mut rx = rx;
             while let Some(u) = rx.recv().await {
+                if u.source_id == "tcgcsv" && !u.game.is_empty() {
+                    let sc = Scope::new(&u.game, &u.languages);
+                    if let Some(prev) = active_scope.as_ref()
+                        && prev != &sc
+                    {
+                        let prev = active_scope.replace(sc).unwrap();
+                        let (fm, ru) = self.flush_scope(source.name(), &mut idx, &prev).await;
+                        fuzzy_matched += fm;
+                        rarity_updated += ru;
+                    } else if active_scope.is_none() {
+                        active_scope = Some(sc);
+                    }
+                    rows += 1;
+                    idx.add(&u);
+                    continue;
+                }
                 idx.add(&u);
                 batch.push(u);
                 if batch.len() >= BULK_BATCH {
+                    sort_dedup_batch(&mut batch);
                     match self.retry_bulk_batch(&batch).await {
                         Ok(r) => {
                             rows += batch.len() as i64;
@@ -320,6 +374,7 @@ impl Worker {
             return Err(joined(fetch_err, e));
         }
         if !batch.is_empty() {
+            sort_dedup_batch(&mut batch);
             match self.retry_bulk_batch(&batch).await {
                 Ok(r) => {
                     rows += batch.len() as i64;
@@ -337,29 +392,22 @@ impl Worker {
             ("numberless_keys", &count(&idx.numberless)),
             ("number_keys", &count(&idx.by_number)),
         ]);
-        let scopes: std::collections::HashSet<&Scope> = idx.fuzzy.keys().chain(idx.numberless.keys()).chain(idx.by_number.keys()).collect();
-        let mut fuzzy_matched = 0i64;
-        for scope in ordered_scopes(scopes.into_iter()) {
+        let scopes: std::collections::HashSet<Scope> = idx
+            .fuzzy
+            .keys()
+            .chain(idx.by_name.keys())
+            .chain(idx.numberless.keys())
+            .chain(idx.by_number.keys())
+            .chain(idx.rarity.keys())
+            .cloned()
+            .collect();
+        for scope in ordered_scopes(scopes.iter()) {
             if self.token.is_cancelled() {
                 return Err("context canceled".into());
             }
-            let exclude: Vec<String> = if scope.languages.is_empty() { idx.bound.get(&scope.game).map(|b| b.iter().cloned().collect()).unwrap_or_default() } else { Vec::new() };
-            let f = Fuzzy { prices: idx.fuzzy.get(&scope), names: idx.by_name.get(&scope), name_only: idx.numberless.get(&scope), number_only: idx.by_number.get(&scope) };
-            match self.apply_fuzzy_prices(&scope.game, &scope.language_list(), &exclude, &f).await {
-                Ok(n) => fuzzy_matched += n,
-                Err(e) => log::warn("Bulk prices: fallback match failed", &[("source", source.name()), ("game", &scope.game), ("languages", &scope.languages), ("error", &e.to_string())]),
-            }
-        }
-        let mut rarity_updated = 0i64;
-        for scope in ordered_scopes(idx.rarity.keys()) {
-            if self.token.is_cancelled() {
-                return Err("context canceled".into());
-            }
-            let exclude: Vec<String> = if scope.languages.is_empty() { idx.bound.get(&scope.game).map(|b| b.iter().cloned().collect()).unwrap_or_default() } else { Vec::new() };
-            match self.apply_fuzzy_rarity(&scope.game, &scope.language_list(), &exclude, &idx.rarity[&scope]).await {
-                Ok(n) => rarity_updated += n,
-                Err(e) => log::warn("Bulk prices: rarity match failed", &[("source", source.name()), ("game", &scope.game), ("languages", &scope.languages), ("error", &e.to_string())]),
-            }
+            let (fm, ru) = self.flush_scope(source.name(), &mut idx, &scope).await;
+            fuzzy_matched += fm;
+            rarity_updated += ru;
         }
         log::info("Bulk prices applied", &[
             ("source", source.name()),
@@ -373,6 +421,31 @@ impl Worker {
             log::warn("Bulk prices: source matched nothing", &[("source", source.name()), ("rows", &rows.to_string()), ("hint", "check the set abbreviations and collector numbers of this source")]);
         }
         fetch_err.map_or(Ok(()), Err)
+    }
+
+    async fn flush_scope(&self, source_name: &str, idx: &mut Indexes, scope: &Scope) -> (i64, i64) {
+        let (prices, names, name_only, number_only, rarities) = idx.take_scope(scope);
+        let exclude: Vec<String> = if scope.languages.is_empty() { idx.bound.get(&scope.game).map(|b| b.iter().cloned().collect()).unwrap_or_default() } else { Vec::new() };
+        let f = Fuzzy { prices: prices.as_ref(), names: names.as_ref(), name_only: name_only.as_ref(), number_only: number_only.as_ref() };
+        let fuzzy_matched = match self.apply_fuzzy_prices(&scope.game, &scope.language_list(), &exclude, &f).await {
+            Ok(n) => n,
+            Err(e) => {
+                log::warn("Bulk prices: fallback match failed", &[("source", source_name), ("game", &scope.game), ("languages", &scope.languages), ("error", &e.to_string())]);
+                0
+            }
+        };
+        let rarity_updated = if let Some(rarities) = rarities {
+            match self.apply_fuzzy_rarity(&scope.game, &scope.language_list(), &exclude, &rarities).await {
+                Ok(n) => n,
+                Err(e) => {
+                    log::warn("Bulk prices: rarity match failed", &[("source", source_name), ("game", &scope.game), ("languages", &scope.languages), ("error", &e.to_string())]);
+                    0
+                }
+            }
+        } else {
+            0
+        };
+        (fuzzy_matched, rarity_updated)
     }
 
     /// retryOnConflict.
@@ -481,13 +554,16 @@ impl Worker {
 			SELECT id FROM cards
 			WHERE superseded_by_card_id IS NULL
 			  AND price_usd > 0
+			  AND ROUND(price_usd * $1, 2) > 0
 			  AND (price_eur IS NULL OR price_eur <= 0
 			       OR (price_eur_estimated AND price_eur IS DISTINCT FROM ROUND(price_usd * $1, 2)))
 			ORDER BY id
 			LIMIT $2
+			FOR UPDATE SKIP LOCKED
 		)
 		  AND superseded_by_card_id IS NULL
 		  AND price_usd > 0
+		  AND ROUND(price_usd * $1, 2) > 0
 		  -- An estimate follows the USD price; one that already matches is skipped so
 		  -- the batches drain.
 		  AND (price_eur IS NULL OR price_eur <= 0
@@ -543,23 +619,19 @@ impl Worker {
         q += FALLBACK_ELIGIBLE_C;
         let mut query = sqlx::query(&q);
         for (id, usd) in batch {
-            query = query.bind(id).bind(dec(*usd));
+            query = query.bind(id).bind(dec_price(*usd));
         }
         Ok(query.execute(&self.db).await.map_err(wrap("fallback price update"))?.rows_affected() as i64)
     }
 
-    /// retryBulkBatch: the counts of an attempt that died in its second statement are kept.
+    /// retryBulkBatch: retries deadlock/serialization/lock conflicts.
     pub(crate) async fn retry_bulk_batch(&self, batch: &[Update]) -> Result<BatchResult, DbErr> {
-        let mut result = BatchResult::default();
         let mut last = None;
         for attempt in 0..=FX_RETRY_LIMIT {
-            let (r, err) = self.apply_bulk_batch(batch).await;
-            result.matched += r.matched;
-            result.changed += r.changed;
-            match err {
-                None => return Ok(result),
-                Some(e) if !retryable(&e.err) => return Err(e),
-                Some(e) => last = Some(e),
+            match self.apply_bulk_batch(batch).await {
+                Ok(r) => return Ok(r),
+                Err(e) if !retryable(&e.err) => return Err(e),
+                Err(e) => last = Some(e),
             }
             if !self.wait(Duration::from_secs(attempt + 1)).await {
                 return Err(DbErr { ctx: "", err: sqlx::Error::Protocol("context canceled".into()) });
@@ -568,58 +640,38 @@ impl Worker {
         Err(last.unwrap())
     }
 
-    /// applyBulkBatch: price changes first, then the verification stamp of every match.
-    pub(crate) async fn apply_bulk_batch(&self, batch: &[Update]) -> (BatchResult, Option<DbErr>) {
+    /// applyBulkBatch: single atomic UPDATE updating prices and verification timestamps.
+    pub(crate) async fn apply_bulk_batch(&self, batch: &[Update]) -> Result<BatchResult, DbErr> {
         if batch.is_empty() {
-            return (BatchResult::default(), None);
+            return Ok(BatchResult::default());
         }
-        let mut q = String::from(
-            "UPDATE cards AS c
-SET price_usd = CASE WHEN v.usd > 0 THEN v.usd ELSE c.price_usd END,
-    price_eur = CASE WHEN v.eur > 0 THEN v.eur ELSE c.price_eur END,
-    price_eur_estimated = CASE WHEN v.eur > 0 THEN FALSE ELSE c.price_eur_estimated END,
-    price_variant = CASE WHEN v.usd > 0 AND v.variant <> '' THEN v.variant ELSE c.price_variant END,
-    price_checked_at = NOW(),
-    -- A variant-only or unchanged quote must not claim the price changed.
-    last_updated = CASE WHEN (v.usd > 0 AND c.price_usd IS DISTINCT FROM v.usd)
-                          OR (v.eur > 0 AND c.price_eur IS DISTINCT FROM v.eur)
-                        THEN NOW() ELSE c.last_updated END
-FROM (VALUES ",
-        );
+        let mut q = String::from("WITH v(source_id, source_card_id, usd, eur, variant) AS (VALUES ");
         q += &values5(batch.len());
-        q += ") AS v(source_id, source_card_id, usd, eur, variant)
-WHERE c.source_id = v.source_id
-  AND c.source_card_id = v.source_card_id
-  -- Only a currency that actually moves is a price change; a variant-only match is
-  -- counted as verified by touchBulkChecks.
-  AND ((v.usd > 0 AND c.price_usd IS DISTINCT FROM v.usd)
-       OR (v.eur > 0 AND c.price_eur IS DISTINCT FROM v.eur))";
-        let changed = match bind5(sqlx::query(&q), batch).execute(&self.db).await {
-            Ok(r) => r.rows_affected() as i64,
-            Err(e) => return (BatchResult::default(), Some(DbErr { ctx: "bulk price update", err: e })),
-        };
-        match self.touch_bulk_checks(batch).await {
-            Ok(verified) => (BatchResult { matched: verified, changed }, None),
-            Err(e) => (BatchResult { matched: 0, changed }, Some(e)),
-        }
-    }
-
-    /// touchBulkChecks.
-    pub(crate) async fn touch_bulk_checks(&self, batch: &[Update]) -> Result<i64, DbErr> {
-        let mut q = String::from(
-            "UPDATE cards AS c
-SET price_checked_at = NOW(),
-    price_variant = CASE WHEN v.usd > 0 AND v.variant <> '' THEN v.variant ELSE c.price_variant END,
-    -- A native EUR quote that equals the stored value confirms it: it is no longer
-    -- an estimate. A USD-only quote leaves the flag alone.
-    price_eur_estimated = CASE WHEN v.eur > 0 AND c.price_eur = v.eur THEN FALSE ELSE c.price_eur_estimated END
-FROM (VALUES ",
-        );
-        q += &values5(batch.len());
-        q += ") AS v(source_id, source_card_id, usd, eur, variant)
-WHERE c.source_id = v.source_id
-  AND c.source_card_id = v.source_card_id";
-        Ok(bind5(sqlx::query(&q), batch).execute(&self.db).await.map_err(wrap("bulk check stamp"))?.rows_affected() as i64)
+        q += "), prev AS (
+    SELECT c.id, c.price_usd AS old_usd, c.price_eur AS old_eur, v.usd, v.eur, v.variant
+    FROM cards AS c
+    JOIN v ON c.source_id = v.source_id AND c.source_card_id = v.source_card_id
+    ORDER BY c.id
+    FOR UPDATE OF c
+), upd AS (
+    UPDATE cards AS c
+    SET price_usd = CASE WHEN p.usd > 0 THEN p.usd ELSE c.price_usd END,
+        price_eur = CASE WHEN p.eur > 0 THEN p.eur ELSE c.price_eur END,
+        price_eur_estimated = CASE WHEN p.eur > 0 THEN FALSE ELSE c.price_eur_estimated END,
+        price_variant = CASE WHEN p.usd > 0 AND p.variant <> '' THEN p.variant ELSE c.price_variant END,
+        price_checked_at = NOW(),
+        last_updated = CASE
+            WHEN (p.usd > 0 AND p.old_usd IS DISTINCT FROM p.usd)
+              OR (p.eur > 0 AND p.old_eur IS DISTINCT FROM p.eur)
+            THEN NOW() ELSE c.last_updated END
+    FROM prev AS p
+    WHERE c.id = p.id
+    RETURNING ((p.usd > 0 AND p.old_usd IS DISTINCT FROM p.usd)
+            OR (p.eur > 0 AND p.old_eur IS DISTINCT FROM p.eur)) AS changed
+)
+SELECT COUNT(*), COUNT(*) FILTER (WHERE changed) FROM upd";
+        let (matched, changed): (i64, i64) = bind5(sqlx::query_as(&q), batch).fetch_one(&self.db).await.map_err(wrap("bulk price update"))?;
+        Ok(BatchResult { matched, changed })
     }
 }
 
@@ -628,9 +680,9 @@ fn values5(n: usize) -> String {
     (0..n).map(|i| format!("(${}, ${}, ${}::numeric, ${}::numeric, ${})", i * 5 + 1, i * 5 + 2, i * 5 + 3, i * 5 + 4, i * 5 + 5)).collect::<Vec<_>>().join(", ")
 }
 
-fn bind5<'q>(mut q: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>, batch: &'q [Update]) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+fn bind5<'q, O>(mut q: sqlx::query::QueryAs<'q, sqlx::Postgres, O, sqlx::postgres::PgArguments>, batch: &'q [Update]) -> sqlx::query::QueryAs<'q, sqlx::Postgres, O, sqlx::postgres::PgArguments> {
     for u in batch {
-        q = q.bind(&u.source_id).bind(&u.source_card_id).bind(dec(u.usd)).bind(dec(u.eur)).bind(&u.variant);
+        q = q.bind(&u.source_id).bind(&u.source_card_id).bind(dec_price(u.usd)).bind(dec_price(u.eur)).bind(&u.variant);
     }
     q
 }
@@ -722,5 +774,15 @@ mod tests {
         assert!(idx.bound["pokemon"].contains("ja"));
         assert_eq!(idx.by_name[&scope].len(), price_match_keys("SV3: Ruler", "001/108").len() + price_match_keys("Ruler", "001/108").len());
         assert_eq!(idx.rarity[&scope]["sv3|1"], "C");
+    }
+
+    #[test]
+    fn remember_and_lookup_ignore_empty_set_keys() {
+        let mut idx: Index<f64> = HashMap::new();
+        let scope = Scope::new("pokemon", &[]);
+        remember(&mut idx, &scope, &["|1".into(), "sv3|1".into()], 2.5);
+        assert!(!idx[&scope].contains_key("|1"));
+        assert_eq!(lookup(idx.get(&scope), &["|1".into()]), None);
+        assert_eq!(lookup(idx.get(&scope), &["|1".into(), "sv3|1".into()]), Some(2.5));
     }
 }

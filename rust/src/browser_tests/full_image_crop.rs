@@ -198,7 +198,11 @@ fn scan_fixture_uses_existing_app_shell() {
 fn scanner_preview_renders_with_production_security_policy() {
     run_test(20, async {
         let Some(b) = browser().await else { return };
-        let server = serve(router_of(shell()).layer(axum::middleware::from_fn(crate::web::security_headers))).await;
+        let server = serve(router_of(shell()).layer(axum::middleware::from_fn(|req, next: axum::middleware::Next| async move {
+            let mut res = next.run(req).await;
+            crate::web::apply_security_headers(&mut res, false);
+            res
+        }))).await;
         let fixture = logo();
         b.viewport(390, 844).await.unwrap();
         let step1 = async {

@@ -64,7 +64,7 @@ docker run -d \
   -e "POSTGRES_USER=${database_user}" \
   -e "POSTGRES_PASSWORD=${database_password}" \
   -e "POSTGRES_DB=${database_name}" \
-  postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5 >/dev/null
+  postgres:18-alpine@sha256:ff64c9e3bdf8e2120107d3559de8db314e8305f7e38c5105903c6295876738ff >/dev/null
 
 database_ready=false
 for _ in $(seq 1 60); do
@@ -96,6 +96,10 @@ fi
 docker run -d \
   --name "${application_container}" \
   --network "${network}" \
+  --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --tmpfs /tmp:size=256m,mode=1777 \
   -e APP_PORT=18066 \
   -e DB_HOST=database \
   -e DB_PORT=5432 \

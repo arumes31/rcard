@@ -33,7 +33,6 @@ mod models;
 mod web;
 mod db;
 mod routes;
-mod scope;
 mod scan;
 mod session;
 mod migrate;
@@ -105,19 +104,15 @@ async fn main() {
         });
     }
 
-    let worker_cancel = tokio_util::sync::CancellationToken::new();
+    supervisor.spawn(|stop| async move {
+        tokio::select! { _ = service::llm::shared().auto_setup() => {}, _ = stop.cancelled() => {} }
+    });
     {
-        let stop = worker_cancel.clone();
-        supervisor.spawn(move |_| async move {
-            tokio::select! { _ = service::llm::shared().auto_setup() => {}, _ = stop.cancelled() => {} }
-        });
+        let app = state.clone();
+        supervisor.spawn(move |stop| worker::run_price_workers(app, stop));
     }
     {
-        let (app, stop) = (state.clone(), worker_cancel.clone());
-        supervisor.spawn(move |_| worker::run_price_workers(app, stop));
-    }
-    {
-        let (app, stop, pool) = (state.clone(), worker_cancel.clone(), db.clone());
+        let (app, pool) = (state.clone(), db.clone());
         let reload: catalog::worker::Callback = std::sync::Arc::new(move || {
             let pool = pool.clone();
             tokio::spawn(async move {
@@ -134,7 +129,7 @@ async fn main() {
             Box::pin(async move { scan::cards::reload(&pool).await.map(|_| ()).map_err(|e| e.to_string()) })
         });
         let hooks = catalog_workers::CatalogHooks { on_catalog_changed: Some(reload), reload_fingerprints: Some(reload_fingerprints) };
-        supervisor.spawn(move |_| catalog_workers::run_catalog_workers_with(app, stop, hooks));
+        supervisor.spawn(move |stop| catalog_workers::run_catalog_workers_with(app, stop, hooks));
     }
 
     let router = routes::router(state);
@@ -145,7 +140,6 @@ async fn main() {
     // gracefulShutdown(srv, workerCancel, dataWorker, backgroundWorkers, auditSvc, 10s)
     log::info("Shutting down server...", &[]);
     supervisor.cancel();
-    worker_cancel.cancel();
     let until = tokio::time::Instant::now() + Duration::from_secs(10);
     if tokio::time::timeout_at(until, graceful.shutdown()).await.is_err() {
         log::error("Server forced to shutdown", &[("error", "context deadline exceeded")]);
@@ -153,7 +147,10 @@ async fn main() {
     if !supervisor.wait(until).await {
         log::warn("Background workers did not stop before shutdown deadline", &[("error", "context deadline exceeded")]);
     }
-    // service::audit spawns each insert, so there is no queue to drain like AuditService.CloseContext.
+    if !service::drain_pending(until).await {
+        log::warn("Pending audit or mail tasks did not finish before shutdown deadline", &[]);
+    }
+    let _ = tokio::time::timeout_at(until, prices::scraper::shutdown()).await;
     log::info("Server exiting", &[]);
     db.close().await;
 }

@@ -20,7 +20,7 @@
 
 //! internal/service image_decode.go, image_prepare.go and detection_claude_crops.go.
 use super::detect::DetectError;
-use super::goimg::{Img, Px, bild_lanczos, decode, decode_config};
+use super::goimg::{Img, Px, bild_lanczos, decode_config};
 use std::fmt;
 
 pub const DEFAULT_MAX_BYTES: usize = 20 << 20;
@@ -103,9 +103,7 @@ fn pixel_limit(wide: bool, c: &PrepareConfig) -> i64 {
     if wide { c.max_pixels / 2 } else { c.max_pixels }
 }
 
-/// ValidateScanImage.
-pub fn validate_scan_image(data: &[u8]) -> Result<(), ImageInputError> {
-    let c = normalize(PrepareConfig::default());
+fn validate_header(data: &[u8], c: &PrepareConfig, detailed_limit: bool) -> Result<super::goimg::Header, ImageInputError> {
     if data.is_empty() {
         return Err(input_err("image is empty"));
     }
@@ -119,33 +117,29 @@ pub fn validate_scan_image(data: &[u8]) -> Result<(), ImageInputError> {
     if h.width == 0 || h.height == 0 {
         return Err(input_err("image dimensions must be positive"));
     }
-    if h.width as i64 > pixel_limit(h.wide_model, &c) / h.height as i64 {
-        return Err(input_err("image exceeds the pixel limit"));
+    let limit = pixel_limit(h.wide_model, c);
+    if h.width as i64 > limit / h.height as i64 {
+        let msg = if detailed_limit {
+            format!("image dimensions {}x{} exceed the {} pixel limit", h.width, h.height, limit)
+        } else {
+            "image exceeds the pixel limit".into()
+        };
+        return Err(input_err(msg));
     }
-    Ok(())
+    Ok(h)
+}
+
+/// ValidateScanImage.
+pub fn validate_scan_image(data: &[u8]) -> Result<(), ImageInputError> {
+    let c = normalize(PrepareConfig::default());
+    validate_header(data, &c, false).map(|_| ())
 }
 
 /// decodeScanImage.
 pub fn decode_scan_image(data: &[u8], c: &PrepareConfig) -> Result<Img, ImageInputError> {
     let c = normalize(c.clone());
-    if data.is_empty() {
-        return Err(input_err("image is empty"));
-    }
-    if data.len() > c.max_input_bytes {
-        return Err(input_err(format!("image has {} bytes; limit is {}", data.len(), c.max_input_bytes)));
-    }
-    let h = decode_config(data).map_err(|e| ImageInputError { reason: "cannot decode image header".into(), err: Some(e) })?;
-    if !c.allowed_formats.iter().any(|f| f == h.format) {
-        return Err(input_err(format!("format {:?} is not allowed", h.format)));
-    }
-    if h.width == 0 || h.height == 0 {
-        return Err(input_err("image dimensions must be positive"));
-    }
-    let limit = pixel_limit(h.wide_model, &c);
-    if h.width as i64 > limit / h.height as i64 {
-        return Err(input_err(format!("image dimensions {}x{} exceed the {} pixel limit", h.width, h.height, limit)));
-    }
-    decode(data, h.format).map_err(|e| ImageInputError { reason: "cannot decode image pixels".into(), err: Some(e) })
+    let h = validate_header(data, &c, true)?;
+    super::goimg::decode_with_limit(data, h.format, 128 << 20).map_err(|e| ImageInputError { reason: "cannot decode image pixels".into(), err: Some(e) })
 }
 
 /// applyImageOrientation.
@@ -325,12 +319,16 @@ pub fn crop_to_content_edges(src: Img) -> Img {
     }
     let mut col = vec![0f64; w];
     let mut row = vec![0f64; h];
-    let lum: Vec<f64> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| luminance(&src, x, y)).collect();
-    for y in 1..h {
+    let mut prev_row: Vec<f64> = (0..w).map(|x| luminance(&src, x, 0)).collect();
+    for (y, row_sum) in row.iter_mut().enumerate().skip(1) {
+        let mut left_lum = luminance(&src, 0, y);
+        prev_row[0] = left_lum;
         for x in 1..w {
-            let cur = lum[y * w + x];
-            col[x] += (cur - lum[y * w + x - 1]).abs();
-            row[y] += (cur - lum[(y - 1) * w + x]).abs();
+            let cur = luminance(&src, x, y);
+            col[x] += (cur - left_lum).abs();
+            *row_sum += (cur - prev_row[x]).abs();
+            left_lum = cur;
+            prev_row[x] = cur;
         }
     }
     let (left, right, cok) = strongest_outer_edges(&col);
@@ -353,16 +351,21 @@ pub fn crop_to_content_edges(src: Img) -> Img {
     src.to_rgba_region(left, top, right - left, bottom - top)
 }
 
-/// resizeToMaxDimension (bild Lanczos).
-pub fn resize_to_max(src: Img, maximum: usize) -> Img {
+/// resizeToMaxDimension (bild Lanczos), returning None when no resize is needed.
+fn resize_to_max_ref(src: &Img, maximum: usize) -> Option<Img> {
     let longest = src.w.max(src.h);
     if longest <= maximum || longest == 0 {
-        return src;
+        return None;
     }
     let scale = maximum as f64 / longest as f64;
     let w = 1.max((src.w as f64 * scale).round() as usize);
     let h = 1.max((src.h as f64 * scale).round() as usize);
-    bild_lanczos(&src, w, h)
+    Some(bild_lanczos(src, w, h))
+}
+
+/// resizeToMaxDimension (bild Lanczos).
+pub fn resize_to_max(src: Img, maximum: usize) -> Img {
+    resize_to_max_ref(&src, maximum).unwrap_or(src)
 }
 
 /// prepareScanSource.
@@ -479,7 +482,8 @@ pub fn claude_prepared_variants(data: &[u8], c: &PrepareConfig) -> Result<(Vec<V
     let c = normalize(c.clone());
     let src = decode_scan_image(data, &c).map_err(|e| DetectError::Input(String::new(), e))?;
     let src = prepare_scan_source(data, src, &c, SOURCE_MAX_DIMENSION)?;
-    let full = encode_jpeg(&resize_to_max(src.clone(), FULL_IMAGE_MAX_DIMENSION)).map_err(DetectError::Claude)?;
+    let resized = resize_to_max_ref(&src, FULL_IMAGE_MAX_DIMENSION);
+    let full = encode_jpeg(resized.as_ref().unwrap_or(&src)).map_err(DetectError::Claude)?;
     let mut variants = vec![full];
     if src.w > src.h {
         return Ok((variants, src));
@@ -490,10 +494,4 @@ pub fn claude_prepared_variants(data: &[u8], c: &PrepareConfig) -> Result<(Vec<V
         variants.push(encoded);
     }
     Ok((variants, src))
-}
-
-/// ImageVariantsForDiagnostics.
-#[allow(dead_code)] // the diagnostics command is not ported
-pub fn image_variants_for_diagnostics(data: &[u8], c: &PrepareConfig) -> Result<Vec<Vec<u8>>, DetectError> {
-    claude_prepared_variants(data, c).map(|v| v.0)
 }

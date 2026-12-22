@@ -20,14 +20,13 @@
 
 //! State-changing collection handlers: binders, portfolio items, heartbeat, cache refresh.
 use super::{
-    parse, render,
+    parse,
     synthetic_card::{MAX_SYNTHETIC_CARD_ID_RUNES, generate_synthetic_card_id, persist_synthetic_card, validate_synthetic_card_fields},
     user_id,
     validation::*,
 };
 use crate::{
     app::App,
-    gotmpl::V,
     log,
     models::Card,
     service::{audit, gamification as game, llm, photos},
@@ -77,52 +76,13 @@ const JSON: Option<&str> = Some("application/json");
 
 /// The authenticated request: parts, form and user id (401 without one).
 async fn begin(_app: &App, req: Request) -> Result<(Parts, super::Form, String), Response> {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = parse(req, FORM_LIMIT).await?;
     let uid = user_id(&parts).filter(|u| !u.is_empty()).ok_or_else(unauthorized)?;
     Ok((parts, form, uid))
 }
 
 fn pool(app: &App) -> Result<&PgPool, Response> {
     app.db.as_ref().ok_or_else(internal)
-}
-
-/// Binders: the binder list fragment (CreateBinder renders it after inserting).
-pub async fn binders_page(app: &App, parts: &Parts, uid: &str) -> Response {
-    let db = match pool(app) {
-        Ok(d) => d,
-        Err(r) => return r,
-    };
-    let rows: Result<Vec<(String, String, String, chrono::DateTime<chrono::Utc>, i64)>, _> = sqlx::query_as(
-        "
-		SELECT b.id::text, b.name, COALESCE(b.description, ''), b.created_at, COUNT(p.id) as card_count
-		FROM binders b
-		LEFT JOIN portfolio p ON b.id = p.binder_id
-		WHERE b.user_id = $1::uuid
-		GROUP BY b.id, b.name, b.description, b.created_at
-		ORDER BY b.created_at DESC",
-    )
-    .bind(uid)
-    .fetch_all(db)
-    .await;
-    let rows = match rows {
-        Ok(r) => r,
-        Err(e) => {
-            log::error("Failed to load binders", &[("error", &e.to_string())]);
-            return internal();
-        }
-    };
-    let binders: Vec<V> = rows
-        .into_iter()
-        .map(|(id, name, desc, created, count)| {
-            V::map()
-                .set("ID", id)
-                .set("Name", name)
-                .set("Description", desc)
-                .set("CardCount", count)
-                .set("UpdatedAt", created.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))
-        })
-        .collect();
-    render(app, parts, "binders.html", V::map().set("Binders", V::List(binders))).await
 }
 
 pub async fn create_binder(State(app): State<App>, req: Request) -> Response {
@@ -145,7 +105,7 @@ pub async fn create_binder(State(app): State<App>, req: Request) -> Response {
         log::error("Failed to create binder", &[("error", &e.to_string())]);
         return internal();
     }
-    binders_page(&app, &parts, &uid).await
+    super::collection::binders_page(&app, &parts).await
 }
 
 pub async fn add_card(State(app): State<App>, req: Request) -> Response {
@@ -179,8 +139,14 @@ pub async fn add_card(State(app): State<App>, req: Request) -> Response {
         Ok(d) => d,
         Err(r) => return r,
     };
-    let exists: Result<bool, _> = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cards WHERE id = $1)").bind(&card_id).fetch_one(db).await;
-    if !matches!(exists, Ok(true)) {
+    let exists: bool = match sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cards WHERE id = $1)").bind(&card_id).fetch_one(db).await {
+        Ok(e) => e,
+        Err(e) => {
+            log::error("Failed to validate card existence", &[("card_id", &card_id), ("error", &e.to_string())]);
+            return internal();
+        }
+    };
+    if !exists {
         if field("card_name").is_empty() {
             return bad("Invalid card_id: card not found");
         }
@@ -240,7 +206,7 @@ pub async fn add_card(State(app): State<App>, req: Request) -> Response {
     .bind(&binder_id)
     .bind(&notes)
     .bind(custom_price)
-    .bind("Near Mint")
+    .bind("NM")
     .bind("Raw")
     .fetch_one(db)
     .await;
@@ -266,7 +232,7 @@ async fn attach_scan_photo(db: &PgPool, uid: &str, item_id: &str, token: &str) {
     if token.is_empty() || !store.enabled() {
         return;
     }
-    let relative = match store.promote(uid, token, item_id) {
+    let relative = match store.promote_async(uid.to_string(), token.to_string(), item_id.to_string()).await {
         Ok(r) => r,
         Err(e) => {
             log::warn("Portfolio photo: cannot store the scan photo", &[("item_id", item_id), ("error", &e)]);
@@ -279,9 +245,15 @@ async fn attach_scan_photo(db: &PgPool, uid: &str, item_id: &str, token: &str) {
         .bind(uid)
         .execute(db)
         .await;
-    if let Err(e) = r {
-        log::warn("Portfolio photo: cannot link the scan photo", &[("item_id", item_id), ("error", &e.to_string())]);
-        let _ = store.remove(&relative);
+    match r {
+        Ok(res) if res.rows_affected() > 0 => {}
+        Ok(_) => {
+            let _ = store.remove_async(relative).await;
+        }
+        Err(e) => {
+            log::warn("Portfolio photo: cannot link the scan photo", &[("item_id", item_id), ("error", &e.to_string())]);
+            let _ = store.remove_async(relative).await;
+        }
     }
 }
 
@@ -368,25 +340,31 @@ pub async fn delete_item(State(app): State<App>, req: Request) -> Response {
         Ok(d) => d,
         Err(r) => return r,
     };
-    // Remember the stored photo so deleting the card also removes the file.
-    let stored_photo: String = sqlx::query_scalar("SELECT COALESCE(photo_path, '') FROM portfolio WHERE id = $1::uuid AND user_id = $2::uuid")
-        .bind(&item_id)
-        .bind(&uid)
-        .fetch_one(db)
-        .await
-        .unwrap_or_default();
-    let r = sqlx::query("DELETE FROM portfolio WHERE id = $1::uuid AND user_id = $2::uuid").bind(&item_id).bind(&uid).execute(db).await;
-    if let Err(res) = affected(r, "Failed to delete portfolio item", item_not_found, internal()) {
-        return res;
-    }
+    let stored_photo: String = match sqlx::query_scalar(
+        "DELETE FROM portfolio WHERE id = $1::uuid AND user_id = $2::uuid RETURNING COALESCE(photo_path, '')",
+    )
+    .bind(&item_id)
+    .bind(&uid)
+    .fetch_optional(db)
+    .await
+    {
+        Ok(Some(p)) => p,
+        Ok(None) => return item_not_found(),
+        Err(e) if is_missing_row(&e) => return item_not_found(),
+        Err(e) => {
+            log::error("Failed to delete portfolio item", &[("error", &e.to_string())]);
+            return internal();
+        }
+    };
     // Take back the XP the add granted, so add/delete loops cannot farm rank.
     if let Err(e) = game::revoke_xp(Some(db), &uid, PORTFOLIO_ADD_XP).await {
         log::warn("Failed to revoke portfolio XP", &[("user_id", &uid), ("error", &e)]);
     }
     if !stored_photo.is_empty()
-        && let Err(e) = photos::global().remove(&stored_photo) {
-            log::warn("Failed to remove the card photo", &[("item_id", &item_id), ("error", &e)]);
-        }
+        && let Err(e) = photos::global().remove_async(stored_photo).await
+    {
+        log::warn("Failed to remove the card photo", &[("item_id", &item_id), ("error", &e)]);
+    }
     audit::log(&app, &uid, "delete_portfolio_item", Some(json!({"item_id": item_id})));
     reply(StatusCode::OK, Some(r#"{"notify":{"msg":"Card removed from vault","type":"success"}}"#), TEXT, "Item deleted successfully!".into())
 }
@@ -406,9 +384,10 @@ pub async fn update_binder(State(app): State<App>, req: Request) -> Response {
     };
     let binder_id = form.get("binder_id").trim().to_string();
     if !binder_id.is_empty() {
-        match sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM binders WHERE id::text = $1 AND user_id = $2::uuid)").bind(&binder_id).bind(&uid).fetch_one(db).await {
+        match sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM binders WHERE id = $1::uuid AND user_id = $2::uuid)").bind(&binder_id).bind(&uid).fetch_one(db).await {
             Ok(true) => {}
             Ok(false) => return http_error(StatusCode::NOT_FOUND, "Binder not found"),
+            Err(e) if is_missing_row(&e) => return http_error(StatusCode::NOT_FOUND, "Binder not found"),
             Err(e) => {
                 log::error("Failed to validate binder ownership", &[("error", &e.to_string())]);
                 return internal();
@@ -469,7 +448,7 @@ pub async fn auto_name_binder(State(app): State<App>, req: Request) -> Response 
     match sqlx::query_scalar::<_, String>("SELECT user_id::text FROM binders WHERE id = $1::uuid").bind(&binder_id).fetch_one(db).await {
         Ok(owner) if owner == uid => {}
         Ok(_) => return http_error(StatusCode::FORBIDDEN, "Forbidden: you do not own this binder"),
-        Err(sqlx::Error::RowNotFound) => return http_error(StatusCode::NOT_FOUND, "Binder not found"),
+        Err(e) if is_missing_row(&e) => return http_error(StatusCode::NOT_FOUND, "Binder not found"),
         Err(e) => {
             log::error("Failed to verify binder ownership", &[("error", &e.to_string())]);
             return internal();
@@ -480,7 +459,8 @@ pub async fn auto_name_binder(State(app): State<App>, req: Request) -> Response 
 		SELECT c.name
 		FROM portfolio p
 		JOIN cards c ON p.card_id = c.id
-		WHERE p.binder_id = $1::uuid AND p.user_id = $2::uuid",
+		WHERE p.binder_id = $1::uuid AND p.user_id = $2::uuid
+		LIMIT 20",
     )
     .bind(&binder_id)
     .bind(&uid)
@@ -514,20 +494,17 @@ pub async fn auto_name_binder(State(app): State<App>, req: Request) -> Response 
 pub async fn refresh_cache(State(app): State<App>, req: Request) -> Response {
     let uid = req.extensions().get::<crate::auth::UserId>().map(|u| u.0.clone()).unwrap_or_default();
     log::info("Action: RefreshCache", &[("user", &uid)]);
-    match reload_cards_only(&app).await {
+    let Some(db) = app.db.as_ref() else {
+        log::error("Failed to refresh cache", &[("error", "pool closed")]);
+        return http_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to refresh cache");
+    };
+    match crate::scan::cards::reload(db).await {
         Ok(n) => reply(StatusCode::OK, None, TEXT, format!("Successfully reloaded {n} cards")),
         Err(e) => {
             log::error("Failed to refresh cache", &[("error", &e.to_string())]);
             http_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to refresh cache")
         }
     }
-}
-
-/// ReloadCardsOnly: refreshes the scan card cache.
-pub async fn reload_cards_only(app: &App) -> Result<usize, sqlx::Error> {
-    let db = app.db.as_ref().ok_or(sqlx::Error::PoolClosed)?;
-    let n = crate::scan::cards::reload(db).await?;
-    Ok(n)
 }
 
 #[cfg(test)]
