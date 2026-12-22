@@ -48,6 +48,7 @@ impl Emit {
     }
 
     /// A sink that collects every record (tests and callers that need the records).
+    #[cfg(test)]
     pub fn collector() -> (Emit, mpsc::Receiver<CardRecord>) {
         let (tx, rx) = mpsc::channel(1 << 16);
         (Emit { tx, failure: Arc::new(Mutex::new(None)) }, rx)
@@ -142,11 +143,12 @@ impl<'r> Syncer<'r> {
         let (tx, mut rx) = mpsc::channel::<CardRecord>(1);
         let failure = Arc::new(Mutex::new(None::<Error>));
         let emit = Emit { tx, failure: failure.clone() };
+        let fetch_ctx = ctx.with_cancel();
         let req = request.clone();
 
-        let fetch = async move {
+        let fetch = async {
             let emit = emit;
-            AssertUnwindSafe(provider.fetch(ctx, req, &emit)).catch_unwind().await
+            AssertUnwindSafe(provider.fetch(&fetch_ctx, req, &emit)).catch_unwind().await
         };
         let consume = async {
             let mut records: Vec<CardRecord> = Vec::with_capacity(batch_size);
@@ -155,6 +157,7 @@ impl<'r> Syncer<'r> {
                 if let Err(e) = record.validate() {
                     let e = e.wrap(format!("catalog: source {} emitted invalid record {}", q(source_id), emitted + 1));
                     *failure.lock().unwrap() = Some(e.clone());
+                    fetch_ctx.cancel(Some(e.clone()));
                     return Err(e);
                 }
                 emitted += 1;
@@ -165,6 +168,7 @@ impl<'r> Syncer<'r> {
                         Ok(c) => changes.add(c),
                         Err(e) => {
                             *failure.lock().unwrap() = Some(e.clone());
+                            fetch_ctx.cancel(Some(e.clone()));
                             return Err(e);
                         }
                     }

@@ -88,7 +88,10 @@ fn card_metadata(card: J) -> Value {
     Value::Object(m)
 }
 
-/// Go: decompressWoWLZW. Strings index bytes, like Go's c[0].
+const MAX_LZW_OUTPUT_BYTES: usize = 128 << 20;
+const MAX_LZW_DICT_LEN: usize = 1 << 20;
+
+/// Go: decompressWoWLZW, bounded against zip-bomb inputs.
 fn decompress_lzw(data: &str) -> std::result::Result<String, String> {
     let trimmed = data.trim();
     if trimmed.is_empty() {
@@ -102,25 +105,29 @@ fn decompress_lzw(data: &str) -> std::result::Result<String, String> {
     };
     // Go's string(rune(x)) maps surrogates to U+FFFD.
     let mut c = char::from_u32(first).unwrap_or('\u{FFFD}').to_string();
-    let mut b = String::with_capacity(parts.len() * 2);
+    let mut b = String::with_capacity(parts.len().saturating_mul(2).min(MAX_LZW_OUTPUT_BYTES));
     b.push_str(&c);
     for (i, token) in parts.iter().enumerate().skip(1) {
         if token.is_empty() {
             continue;
         }
         let d: usize = token.parse().map_err(|e| format!("invalid token {} at {i}: strconv.Atoi: parsing {}: {e}", q(token), q(token)))?;
-        let first_byte = |s: &str| s.as_bytes().first().map(|b| char::from(*b));
         let g = if d < h.len() {
             h[d].clone()
         } else if d == h.len() {
-            let Some(fb) = first_byte(&c) else { return Err(format!("invalid token {} at {i}", q(token))) };
-            format!("{c}{fb}")
+            let Some(fc) = c.chars().next() else { return Err(format!("invalid token {} at {i}", q(token))) };
+            format!("{c}{fc}")
         } else {
-            String::new()
+            return Err(format!("invalid token {} at {i}", q(token)));
         };
+        if b.len().saturating_add(g.len()) > MAX_LZW_OUTPUT_BYTES {
+            return Err("decompressed data exceeds limit".into());
+        }
         b.push_str(&g);
-        if let Some(fb) = first_byte(&g) {
-            h.push(format!("{c}{fb}"));
+        if let Some(fc) = g.chars().next()
+            && h.len() < MAX_LZW_DICT_LEN
+        {
+            h.push(format!("{c}{fc}"));
         }
         c = g;
     }
@@ -167,30 +174,38 @@ impl Provider for WowTcgProvider {
             if !resp.status().is_success() {
                 return Err(Error::new(format!("catalog source wowtcg: GET {endpoint} returned {}", status_text(resp.status()))));
             }
-            let body = read_limited(ctx, &mut resp, self.http.max_body_bytes() + 1)
+            let max = self.http.max_body_bytes();
+            let body = read_limited(ctx, &mut resp, max.saturating_add(1))
                 .await?
                 .map_err(|e| Error::new(format!("catalog source wowtcg: reading {endpoint}: {e}")))?;
-            let text = String::from_utf8_lossy(&body);
-            let trimmed = text.trim();
-
-            let mut cards: BTreeMap<String, Value> = BTreeMap::new();
-            if trimmed.starts_with('{') {
-                let v = decode_json(trimmed.as_bytes()).map_err(|e| Error::new(format!("catalog source wowtcg: decode json map: {e}")))?;
-                cards.extend(v.as_object().cloned().unwrap_or_default());
-            } else if trimmed.starts_with('[') {
-                let v = decode_json(trimmed.as_bytes()).map_err(|e| Error::new(format!("catalog source wowtcg: decode json array: {e}")))?;
-                for (i, c) in J(&v).items().into_iter().enumerate() {
-                    let mut key = any_string(c.get("cardid").0);
-                    if key.is_empty() {
-                        key = (i + 1).to_string();
-                    }
-                    cards.insert(key, c.value());
-                }
-            } else {
-                let decompressed = decompress_lzw(trimmed).map_err(|e| Error::new(format!("catalog source wowtcg: decompress lzw: {e}")))?;
-                let v = decode_json(decompressed.as_bytes()).map_err(|e| Error::new(format!("catalog source wowtcg: decode decompressed json: {e}")))?;
-                cards.extend(v.as_object().cloned().unwrap_or_default());
+            if body.len() as i64 > max {
+                return Err(Error::new(format!("catalog source wowtcg: response from {endpoint} exceeds {max} bytes")));
             }
+            let cards = tokio::task::spawn_blocking(move || -> Result<BTreeMap<String, Value>> {
+                let text = String::from_utf8_lossy(&body);
+                let trimmed = text.trim();
+                let mut cards: BTreeMap<String, Value> = BTreeMap::new();
+                if trimmed.starts_with('{') {
+                    let v = decode_json(trimmed.as_bytes()).map_err(|e| Error::new(format!("catalog source wowtcg: decode json map: {e}")))?;
+                    cards.extend(v.as_object().cloned().unwrap_or_default());
+                } else if trimmed.starts_with('[') {
+                    let v = decode_json(trimmed.as_bytes()).map_err(|e| Error::new(format!("catalog source wowtcg: decode json array: {e}")))?;
+                    for (i, c) in J(&v).items().into_iter().enumerate() {
+                        let mut key = any_string(c.get("cardid").0);
+                        if key.is_empty() {
+                            key = (i + 1).to_string();
+                        }
+                        cards.insert(key, c.value());
+                    }
+                } else {
+                    let decompressed = decompress_lzw(trimmed).map_err(|e| Error::new(format!("catalog source wowtcg: decompress lzw: {e}")))?;
+                    let v = decode_json(decompressed.as_bytes()).map_err(|e| Error::new(format!("catalog source wowtcg: decode decompressed json: {e}")))?;
+                    cards.extend(v.as_object().cloned().unwrap_or_default());
+                }
+                Ok(cards)
+            })
+            .await
+            .map_err(|e| Error::new(format!("catalog source wowtcg: decode task failed: {e}")))??;
 
             // shortcut: Go sorts numeric keys by value and others as strings with a
             // non-total comparator; numeric keys first then strings matches it for the real feed.
@@ -358,5 +373,10 @@ mod tests {
         let (records, result) = fetch_records(&p).await;
         assert_eq!(records[0].rarity, "Uncommon");
         assert_golden("TestWoWTCGProviderJSONDirect", &p, &records, &result, &base);
+    }
+
+    #[test]
+    fn lzw_rejects_out_of_range_code() {
+        assert!(decompress_lzw("65,9999").is_err());
     }
 }

@@ -54,7 +54,20 @@ export async function buildStatic({ sourceDir = defaultSourceDir, outputDir = de
   }
 
   await rm(resolvedOutput, { recursive: true, force: true });
-  await cp(resolvedSource, resolvedOutput, { recursive: true });
+  const EXCLUDED_PATHS = new Set([
+    'fonts/material-symbols-outlined.ttf',
+    'fonts/README.md',
+    'fonts/ui-icons.txt',
+    'css/input.css',
+    'img/auth/provenance.json',
+  ]);
+  await cp(resolvedSource, resolvedOutput, {
+    recursive: true,
+    filter: (src) => {
+      const rel = path.relative(resolvedSource, src).split(path.sep).join('/');
+      return !EXCLUDED_PATHS.has(rel);
+    },
+  });
 
   const javaScriptFiles = await findJavaScriptFiles(resolvedOutput);
   const results = [];

@@ -45,7 +45,10 @@ test('literal HTTP errors and notifications returned by handlers have German tra
 
 test('translated options retain submitted values and placeholders match across languages', () => {
   assert.match(auditTemplate('<option data-i18n>Raw</option>', 'fixture', hasTranslation).join('\n'), /explicit value/);
-  for (const [english, german] of Object.entries(patterns)) {
-    assert.deepEqual(german.match(/\{\d+\}/g)?.sort(), english.match(/\{\d+\}/g)?.sort(), english);
+  for (const key of Object.keys(german)) {
+    assert.doesNotMatch(key, /\{\d+\}/, `pattern placeholder in german: ${key}`);
+  }
+  for (const [english, translated] of Object.entries(patterns)) {
+    assert.deepEqual(translated.match(/\{\d+\}/g)?.sort(), english.match(/\{\d+\}/g)?.sort(), english);
   }
 });

@@ -65,11 +65,11 @@ impl Provider for UniVersusProvider {
                 total_items = 50;
                 result.complete_snapshot = false; // unknown catalog size: the first page proves nothing
             }
-            let mut total_pages = (total_items + 49) / 50;
+            let mut total_pages = total_items.saturating_add(49) / 50;
             if self.max_pages > 0 && total_pages > self.max_pages {
                 total_pages = self.max_pages;
                 result.complete_snapshot = false;
-            } else if request.mode == Some(SyncMode::Incremental) && self.max_pages <= 0 {
+            } else if request.mode == Some(SyncMode::Incremental) && self.max_pages <= 0 && total_pages > 5 {
                 total_pages = 5; // incremental mode checks the first 5 pages (250 cards)
                 result.complete_snapshot = false;
             }
@@ -117,7 +117,13 @@ impl UniVersusProvider {
         if !resp.status().is_success() {
             return Err(Error::new(format!("universus: POST {endpoint} returned status {}", status_text(resp.status()))));
         }
-        let body = read_limited(ctx, &mut resp, self.http.max_body_bytes() + 1).await?.unwrap_or_default();
+        let max = self.http.max_body_bytes();
+        let body = read_limited(ctx, &mut resp, max.saturating_add(1))
+            .await?
+            .map_err(|e| Error::new(format!("universus: reading {endpoint}: {e}")))?;
+        if body.len() as i64 > max {
+            return Err(Error::new(format!("universus: response from {endpoint} exceeds {max} bytes")));
+        }
         Ok((Some(String::from_utf8_lossy(&body).into_owned()), meta))
     }
 }
@@ -170,21 +176,24 @@ fn preview(onmouse: &str) -> Option<(String, String)> {
 }
 
 fn parse_page(html: &str, image_base: &str, seen: &mut HashSet<String>) -> Vec<CardRecord> {
+    static CARD_SEL: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("div.card"));
+    static HOVER: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel(r#"div[onmouseover*="preview"]"#));
+    static TITLE: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel(".card_title h1"));
+    static INFO: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel(".card-important-info"));
     let doc = Html::parse_document(html);
-    let (card_sel, hover, title, info) = (sel("div.card"), sel(r#"div[onmouseover*="preview"]"#), sel(".card_title h1"), sel(".card-important-info"));
     let mut out = Vec::new();
-    for card in doc.select(&card_sel) {
-        let onmouse = first_attr(card, &hover, "onmouseover");
+    for card in doc.select(&CARD_SEL) {
+        let onmouse = first_attr(card, &HOVER, "onmouseover");
         let (ext, num) = preview(&onmouse).map(|(e, n)| (e.trim().to_string(), n.trim().to_string())).unwrap_or_default();
-        let card_id = if !ext.is_empty() && !num.is_empty() { format!("{ext}-{num}") } else { first_text(card, &title) };
+        let card_id = if !ext.is_empty() && !num.is_empty() { format!("{ext}-{num}") } else { first_text(card, &TITLE) };
         if card_id.is_empty() || !seen.insert(card_id.clone()) {
             continue;
         }
-        let mut name = first_text(card, &title);
+        let mut name = first_text(card, &TITLE);
         if name.is_empty() {
             name = card_id.clone();
         }
-        let rarity = rarity(&text_all(card, &info));
+        let rarity = rarity(&text_all(card, &INFO));
         let mut set_code = ext.to_uppercase();
         if set_code.is_empty() {
             set_code = "UniVersus".into();

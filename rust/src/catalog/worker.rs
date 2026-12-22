@@ -98,14 +98,25 @@ impl SourceWorker {
         SourceWorker { provider, repo, batch_size, interval, on_changed }
     }
 
-    pub async fn run(&self, ctx: &Ctx, jitter: Duration) {
+    pub async fn run(&self, ctx: &Ctx, jitter: Duration, sem: Arc<tokio::sync::Semaphore>) {
         if !jitter.is_zero() && ctx.sleep(jitter).await.is_err() {
             return;
         }
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + self.interval, self.interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
+            let permit = tokio::select! {
+                _ = ctx.done() => {
+                    log::log(log::Level::Debug, "Source worker stopping", &[("source", &self.provider.id()), ("game", self.provider.game().as_str())]);
+                    return;
+                }
+                res = sem.acquire() => match res {
+                    Ok(p) => p,
+                    Err(_) => return,
+                }
+            };
             let busy = self.execute_sync(ctx).await;
+            drop(permit);
             let wait = async {
                 if busy {
                     // The holder renews or loses its lease within RunLeaseTTL.
@@ -217,12 +228,13 @@ impl CatalogWorker {
         if self.workers.is_empty() {
             return;
         }
+        let sem = Arc::new(tokio::sync::Semaphore::new(4));
         let mut tasks = Vec::new();
         for (i, worker) in self.workers.iter().enumerate() {
-            let (worker, ctx) = (worker.clone(), ctx.clone());
+            let (worker, ctx, sem) = (worker.clone(), ctx.clone(), sem.clone());
             // Stagger initial starts to avoid a thundering herd.
-            let jitter = Duration::from_millis(i as u64 * 50);
-            tasks.push(tokio::spawn(async move { worker.run(&ctx, jitter).await }));
+            let jitter = Duration::from_millis(i as u64 * 500);
+            tasks.push(tokio::spawn(async move { worker.run(&ctx, jitter, sem).await }));
         }
         ctx.done().await;
         log::info("Catalog worker stopping", &[]);

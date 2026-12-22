@@ -77,12 +77,9 @@ impl LorcanaJsonProvider {
         }
         let mut language = catalog_languages(&self.language).remove(0);
         let (doc, meta) = get_json(ctx, &self.http, &format!("{base}/{language}/allCards.json"), &request).await?;
-        let d = J(&doc);
-        let m = d.get("metadata");
         let mut result = FetchResult {
             etag: meta.etag,
             last_modified: meta.last_modified,
-            upstream_version: format!("{}:{}", m.s("formatVersion"), m.s("generatedOn")),
             complete_snapshot: true,
             not_modified: meta.not_modified,
             ..Default::default()
@@ -90,6 +87,9 @@ impl LorcanaJsonProvider {
         if meta.not_modified {
             return Ok(result);
         }
+        let d = J(&doc);
+        let m = d.get("metadata");
+        result.upstream_version = format!("{}:{}", m.s("formatVersion"), m.s("generatedOn"));
         if !request.upstream_version.is_empty() && request.upstream_version == result.upstream_version {
             result.not_modified = true;
             return Ok(result);
@@ -176,5 +176,16 @@ mod tests {
         let result = result.unwrap();
         let langs: Vec<_> = records.iter().map(|r| r.language.as_str()).collect();
         assert_eq!((result.count, result.complete_snapshot, result.not_modified, langs.join(",")), (3, true, false, "en,de,fr".to_string()));
+    }
+
+    #[tokio::test]
+    async fn single_language_not_modified_returns_early() {
+        let base = serve(|_| Resp::status(304, "")).await;
+        let p = LorcanaJsonProvider { http: test_http(), base_url: base, language: "en".into() };
+        let (result, records) = fetch_with(&p, FetchRequest { etag: "\"v1\"".into(), upstream_version: "v1".into(), ..Default::default() }).await;
+        let result = result.unwrap();
+        assert!(result.not_modified);
+        assert_eq!(result.upstream_version, "");
+        assert!(records.is_empty());
     }
 }

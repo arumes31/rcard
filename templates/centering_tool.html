@@ -59,8 +59,9 @@
     <!-- Viewfinder Camera Frame HUD -->
     <div x-ref="container" :inert="scanning" data-testid="scanner-frame"
         class="scanner-frame" :class="{ 'scanner-frame-empty': !activeStream && !previewURL }">
-        <button data-i18n-attrs="aria-label" type="button" x-show="torchAvailable && !previewURL" @click="toggleTorch()"
+        <button data-i18n-attrs="aria-label title" type="button" x-show="torchAvailable && !previewURL" @click="toggleTorch()"
             :disabled="scanning" :aria-pressed="torchOn.toString()" :aria-label="torchOn ? 'Turn flashlight off' : 'Turn flashlight on'"
+            :title="torchOn ? 'Turn flashlight off' : 'Turn flashlight on'" title="Turn flashlight on"
             data-testid="scanner-torch"
             class="scanner-float-btn absolute top-3 left-3 z-30">
             <span class="material-symbols-outlined" x-text="torchOn ? 'flashlight_off' : 'flashlight_on'"></span>
@@ -69,7 +70,7 @@
             class="absolute inset-0 w-full h-full object-cover md:object-contain"
             aria-label="Live camera preview"></video>
 
-        <img data-i18n-attrs="alt" x-show="previewURL" :src="previewURL" alt="Selected card photo preview"
+        <img data-i18n-attrs="alt" x-show="previewURL" :src="previewURL || null" alt="Selected card photo preview"
             class="absolute inset-0 w-full h-full object-contain">
 
         <div x-show="cameras.length > 1 && !previewURL"
@@ -123,33 +124,33 @@
             </div>
 
             <!-- Draggable Handles -->
-            <button data-i18n-attrs="aria-label" type="button"
+            <button data-i18n-attrs="aria-label title" type="button"
                 class="absolute top-0 h-full min-h-11 w-[44px] pointer-events-auto cursor-ew-resize touch-none"
-                :style="`left: calc(${lines.left}% - 22px)`" role="slider" aria-orientation="horizontal" aria-label="Left crop guide"
+                :style="`left: calc(${lines.left}% - 22px)`" role="slider" aria-orientation="horizontal" aria-label="Left crop guide" title="Left crop guide"
                 :aria-valuenow="Math.round(lines.left)" aria-valuemin="0" :aria-valuemax="Math.round(lines.right - 5)"
                 @pointerdown.prevent="startGuideDrag('left', $event)"
                 @keydown.left.prevent="nudgeGuide('left', -1)" @keydown.right.prevent="nudgeGuide('left', 1)">
                 <span class="absolute left-1/2 top-0 w-0.5 h-full scanner-accent-line opacity-70 scanner-guide-glow"></span>
             </button>
-            <button data-i18n-attrs="aria-label" type="button"
+            <button data-i18n-attrs="aria-label title" type="button"
                 class="absolute top-0 h-full min-h-11 w-[44px] pointer-events-auto cursor-ew-resize touch-none"
-                :style="`left: calc(${lines.right}% - 22px)`" role="slider" aria-orientation="horizontal" aria-label="Right crop guide"
+                :style="`left: calc(${lines.right}% - 22px)`" role="slider" aria-orientation="horizontal" aria-label="Right crop guide" title="Right crop guide"
                 :aria-valuenow="Math.round(lines.right)" :aria-valuemin="Math.round(lines.left + 5)" aria-valuemax="100"
                 @pointerdown.prevent="startGuideDrag('right', $event)"
                 @keydown.left.prevent="nudgeGuide('right', -1)" @keydown.right.prevent="nudgeGuide('right', 1)">
                 <span class="absolute left-1/2 top-0 w-0.5 h-full scanner-accent-line opacity-70 scanner-guide-glow"></span>
             </button>
-            <button data-i18n-attrs="aria-label" type="button"
+            <button data-i18n-attrs="aria-label title" type="button"
                 class="absolute left-0 w-full h-[44px] pointer-events-auto cursor-ns-resize touch-none"
-                :style="`top: calc(${lines.top}% - 22px)`" role="slider" aria-orientation="vertical" aria-label="Top crop guide"
+                :style="`top: calc(${lines.top}% - 22px)`" role="slider" aria-orientation="vertical" aria-label="Top crop guide" title="Top crop guide"
                 :aria-valuenow="Math.round(lines.top)" aria-valuemin="0" :aria-valuemax="Math.round(lines.bottom - 5)"
                 @pointerdown.prevent="startGuideDrag('top', $event)"
                 @keydown.up.prevent="nudgeGuide('top', -1)" @keydown.down.prevent="nudgeGuide('top', 1)">
                 <span class="absolute left-0 top-1/2 h-0.5 w-full scanner-accent-line opacity-70 scanner-guide-glow"></span>
             </button>
-            <button data-i18n-attrs="aria-label" type="button"
+            <button data-i18n-attrs="aria-label title" type="button"
                 class="absolute left-0 w-full h-[44px] pointer-events-auto cursor-ns-resize touch-none"
-                :style="`top: calc(${lines.bottom}% - 22px)`" role="slider" aria-orientation="vertical" aria-label="Bottom crop guide"
+                :style="`top: calc(${lines.bottom}% - 22px)`" role="slider" aria-orientation="vertical" aria-label="Bottom crop guide" title="Bottom crop guide"
                 :aria-valuenow="Math.round(lines.bottom)" :aria-valuemin="Math.round(lines.top + 5)" aria-valuemax="100"
                 @pointerdown.prevent="startGuideDrag('bottom', $event)"
                 @keydown.up.prevent="nudgeGuide('bottom', -1)" @keydown.down.prevent="nudgeGuide('bottom', 1)">
@@ -189,38 +190,7 @@
                 <div x-show="showGamePopover" x-cloak role="dialog" aria-modal="false" data-testid="scanner-game-menu"
                     class="scanner-menu">
                     <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 px-2 py-1 border-b border-white/10" data-i18n>Select TCG</div>
-                    <template x-for="g in [
-                        { id: 'pokemon', label: 'Pokémon' },
-                        { id: 'magic', label: 'Magic: The Gathering' },
-                        { id: 'one_piece', label: 'One Piece' },
-                        { id: 'lorcana', label: 'Disney Lorcana' },
-                        { id: 'weiss_schwarz', label: 'Weiss Schwarz' },
-                        { id: 'yugioh', label: 'Yu-Gi-Oh!' },
-                        { id: 'star_wars_unlimited', label: 'Star Wars: Unlimited' },
-                        { id: 'flesh_and_blood', label: 'Flesh and Blood' },
-                        { id: 'digimon', label: 'Digimon Card Game' },
-                        { id: 'grand_archive', label: 'Grand Archive TCG' },
-                        { id: 'altered', label: 'Altered' },
-                        { id: 'sorcery', label: 'Sorcery: Contested Realm' },
-                        { id: 'dragon_ball_super', label: 'Dragon Ball Super' },
-                        { id: 'dbs_fusion_world', label: 'DBS Fusion World' },
-                        { id: 'union_arena', label: 'Union Arena' },
-                        { id: 'gundam', label: 'Gundam Card Game' },
-                        { id: 'battlespirits_saga', label: 'Battle Spirits Saga' },
-                        { id: 'world_of_warcraft', label: 'World of Warcraft TCG' },
-                        { id: 'fftcg', label: 'Final Fantasy TCG' },
-                        { id: 'godzilla', label: 'Godzilla Card Game' },
-                        { id: 'shadowverse_evolve', label: 'Shadowverse: Evolve' },
-                        { id: 'universus', label: 'UniVersus' },
-                        { id: 'vanguard', label: 'Cardfight!! Vanguard' },
-                        { id: 'hololive', label: 'hololive OCG' },
-                        { id: 'duel_masters', label: 'Duel Masters' },
-                        { id: 'cookie_run', label: 'CookieRun: Braverse' },
-                        { id: 'force_of_will', label: 'Force of Will' },
-                        { id: 'wixoss', label: 'WIXOSS' },
-                        { id: 'alpha_clash', label: 'Alpha Clash' },
-                        { id: 'riftbound', label: 'Riftbound TCG' }
-                    ]" :key="g.id">
+                    <template x-for="g in games" :key="g.id">
                         <button type="button" @click="setGame(g.id)"
                             class="w-full min-h-11 flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-mono transition-colors text-left"
                             :class="game === g.id ? 'scanner-accent-cta text-white font-bold' : 'text-zinc-300 hover:bg-white/10 hover:text-white'">
@@ -308,7 +278,7 @@
         <!-- Primary Shutter Button Deck (Ergonomic Thumb-Zone) -->
         <div class="scanner-shutter-wrap">
             <!-- Choose Photo (Gallery) - icon only -->
-            <label for="scanner-file" data-i18n-attrs="aria-label" aria-label="Choose photo" data-testid="scanner-choose-photo"
+            <label for="scanner-file" data-i18n-attrs="aria-label title" aria-label="Choose photo" title="Choose photo" data-testid="scanner-choose-photo"
                 class="scanner-icon-btn shrink-0">
                 <span class="material-symbols-outlined text-xl" aria-hidden="true">photo_library</span>
                 <input id="scanner-file" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only"
@@ -316,18 +286,18 @@
             </label>
 
             <!-- Tactile Shutter Button -->
-            <button data-i18n-attrs="aria-label" type="button" x-show="!previewURL" @click="capture()"
+            <button data-i18n-attrs="aria-label title" type="button" x-show="!previewURL" @click="capture()"
                 :disabled="scanning || !activeStream" :aria-busy="scanning.toString()"
                 class="min-h-[72px] scanner-shutter-btn group"
-                aria-label="Capture framed card">
+                aria-label="Capture framed card" title="Capture framed card">
                 <span class="material-symbols-outlined text-2xl group-active:scale-90 transition-transform" aria-hidden="true">photo_camera</span>
             </button>
 
             <!-- Scan Selected Crop Button (When preview is ready) -->
-            <button data-i18n data-i18n-attrs="aria-label" type="button" x-show="previewURL" @click="scanUpload()" :disabled="scanning"
+            <button data-i18n data-i18n-attrs="aria-label title" type="button" x-show="previewURL" @click="scanUpload()" :disabled="scanning"
                 data-testid="scan-selected-crop"
                 class="min-h-[72px] scanner-shutter-btn"
-                aria-label="Scan selected crop">
+                aria-label="Scan selected crop" title="Scan selected crop">
                 <span class="material-symbols-outlined text-2xl" aria-hidden="true">search</span>
             </button>
         </div>
@@ -345,16 +315,16 @@
                     <span class="size-2 rounded-full shrink-0" :class="needsReview && !matchConfirmed ? 'bg-amber-400' : 'bg-emerald-400'"></span>
                     <h3 data-i18n id="scan-result-title" class="text-sm font-semibold font-mono truncate" x-text="needsReview && !matchConfirmed ? 'Check this printing' : (added ? 'Saved to your collection' : 'Card identified')"></h3>
                 </div>
-                <button data-i18n-attrs="aria-label" type="button" @click="resetResult()"
+                <button data-i18n-attrs="aria-label title" type="button" @click="resetResult()"
                     class="min-h-11 min-w-11 flex shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
-                    aria-label="Dismiss">
+                    aria-label="Dismiss" title="Dismiss">
                     <span class="material-symbols-outlined text-lg" aria-hidden="true">close</span>
                 </button>
             </div>
             <p data-i18n class="mt-1.5 text-xs text-zinc-300" x-show="needsReview && !matchConfirmed">Similar cards can share a name or artwork. Compare your physical card before saving.</p>
 
             <div class="mt-3.5 flex gap-4">
-                <img x-show="detectedImage" :src="detectedImage" :alt="detectedCard" class="scan-result-image" referrerpolicy="no-referrer">
+                <img x-show="detectedImage" :src="detectedImage || null" :alt="detectedCard" class="scan-result-image" referrerpolicy="no-referrer">
                 <div class="min-w-0 flex-1">
                     <p class="text-base font-bold leading-6 break-words font-mono text-white" data-testid="detected-card-id" :data-card-id="detectedID" x-text="detectedCard"></p>
                     <p class="mt-1 text-xs text-zinc-300 font-mono" x-text="detectedSet"></p>
@@ -371,7 +341,7 @@
                 <div class="scan-candidates">
                     <template x-for="match in topMatches" :key="match.id">
                         <button type="button" @click="selectMatch(match)" class="scan-candidate min-h-11" :data-card-id="match.id" :aria-pressed="(detectedID === match.id).toString()">
-                            <img x-show="match.image_url" :src="match.image_url" alt="" loading="lazy" referrerpolicy="no-referrer">
+                            <img x-show="match.image_url" :src="match.image_url || null" alt="" loading="lazy" referrerpolicy="no-referrer">
                             <span class="min-w-0 flex-1 font-mono">
                                 <span class="block font-bold text-white text-xs" x-text="match.name"></span>
                                 <span class="block mt-0.5 text-[11px] text-zinc-400" x-text="[match.set, match.collector_number ? '#' + match.collector_number : '', match.variant, match.rarity, match.language.toUpperCase()].filter(Boolean).join(' · ')"></span>

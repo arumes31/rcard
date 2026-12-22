@@ -70,15 +70,21 @@ impl Provider for DuelMastersProvider {
                     card_meta["printings"] = serde_json::Value::Array(printings.iter().map(|p| pick(*p, PRINTING)).collect());
                 }
                 for (idx, printing) in printings.into_iter().enumerate() {
-                    let set = printing.s("set");
+                    let mut set = printing.s("set");
+                    if set.trim().is_empty() {
+                        set = "Duel Masters".into();
+                    }
                     let code = set_code(&set);
                     let mut num = printing.s("id").trim().to_string();
                     if num.is_empty() {
                         num = (idx + 1).to_string();
                     }
-                    let mut sid = format!("{code}-{num}");
-                    if seen.contains(&sid) {
-                        sid = format!("{code}-{num}-{idx}");
+                    let base_sid = format!("{code}-{num}");
+                    let mut sid = base_sid.clone();
+                    let mut suffix = 1usize;
+                    while seen.contains(&sid) {
+                        sid = format!("{base_sid}-{suffix}");
+                        suffix += 1;
                     }
                     seen.insert(sid.clone());
                     let mut rarity = printing.s("rarity").trim().to_string();

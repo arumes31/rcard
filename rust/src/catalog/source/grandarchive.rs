@@ -67,19 +67,21 @@ impl Provider for GatcgProvider {
 }
 
 impl GatcgProvider {
-    async fn run(&self, ctx: &Ctx, _request: FetchRequest, emit: &Emit) -> Result<FetchResult> {
+    async fn run(&self, ctx: &Ctx, request: FetchRequest, emit: &Emit) -> Result<FetchResult> {
         let mut base = self.base_url.trim_end_matches('/').to_string();
         if base.is_empty() {
             base = "https://api.gatcg.com".into();
         }
         let mut result = FetchResult { complete_snapshot: true, ..Default::default() };
+        let mut seen = std::collections::HashSet::new();
         let mut page = 1;
         loop {
             if page > 1 {
                 wait_request_delay(ctx, self.http.request_delay).await?;
             }
             let endpoint = format!("{base}/cards/search?page={page}");
-            let (response, meta) = match get_json(ctx, &self.http, &endpoint, &FetchRequest::default()).await {
+            let page_req = if page == 1 { &request } else { &FetchRequest::default() };
+            let (response, meta) = match get_json(ctx, &self.http, &endpoint, page_req).await {
                 Ok(v) => v,
                 Err(e) => {
                     if let Some(ce) = ctx.err() {
@@ -91,9 +93,14 @@ impl GatcgProvider {
             if page == 1 {
                 result.etag = meta.etag;
                 result.last_modified = meta.last_modified;
+                result.not_modified = meta.not_modified;
+                if meta.not_modified {
+                    return Ok(result);
+                }
             }
             let r = J(&response);
             let data = r.arr("data");
+            let mut new_on_page = 0usize;
             for card in &data {
                 let name = card.s("name");
                 if name.is_empty() {
@@ -102,7 +109,12 @@ impl GatcgProvider {
                 let metadata = go_struct(*card, CARD);
                 let editions = card.arr("editions");
                 if editions.is_empty() {
-                    let record = CardRecord { source_card_id: card.s("uuid"), name, set_name: "Uncatalogued".into(), language: "en".into(), metadata: Some(metadata), ..Default::default() };
+                    let cid = card.s("uuid");
+                    if cid.is_empty() || !seen.insert(cid.clone()) {
+                        continue;
+                    }
+                    new_on_page += 1;
+                    let record = CardRecord { source_card_id: cid, name, set_name: "Uncatalogued".into(), language: "en".into(), metadata: Some(metadata), ..Default::default() };
                     emit_record(emit, record, &mut result).await?;
                     continue;
                 }
@@ -113,6 +125,10 @@ impl GatcgProvider {
                     if eid.is_empty() {
                         eid = format!("{}-{prefix}-{number}", card.s("uuid"));
                     }
+                    if !seen.insert(eid.clone()) {
+                        continue;
+                    }
+                    new_on_page += 1;
                     let mut set_name = set.s("name");
                     if set_name.is_empty() {
                         set_name = prefix.clone();
@@ -160,6 +176,10 @@ impl GatcgProvider {
                 }
             }
             let (has_more, total) = (r.b("has_more"), r.i("total_pages"));
+            if new_on_page == 0 && has_more {
+                result.complete_snapshot = false;
+                break;
+            }
             if !has_more || (total > 0 && page >= total) || data.is_empty() {
                 if data.is_empty() && has_more {
                     result.complete_snapshot = false; // empty page while the API announces more

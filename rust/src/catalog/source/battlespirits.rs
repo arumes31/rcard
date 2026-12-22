@@ -39,7 +39,8 @@ struct BssCard {
 }
 
 fn cards(doc: &Html) -> Vec<BssCard> {
-    doc.select(&sel("li.cardImg"))
+    static CARD_IMG: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("li.cardImg"));
+    doc.select(&CARD_IMG)
         .map(|card| {
             let mut image_path = first_attr(card, "img", "src");
             if image_path.is_empty() {
@@ -122,13 +123,26 @@ impl Provider for BattleSpiritsSagaOfficialProvider {
                     let mut rarity = String::new();
                     // A generic alt ("CARD") means the name lives on the detail page.
                     if (name.eq_ignore_ascii_case("CARD") || name.is_empty()) && !card.detail_href.is_empty() {
+                        ctx.check()?;
+                        wait_request_delay(ctx, self.http.request_delay).await?;
                         let detail_url = resolve(&series_url, &card.detail_href);
-                        if let Ok((Some(page), _)) = get_document(ctx, &self.http, &detail_url, &FetchRequest::default()).await {
-                            let (dn, dr) = detail(&page);
-                            if !dn.is_empty() {
-                                name = dn;
+                        match get_document(ctx, &self.http, &detail_url, &FetchRequest::default()).await {
+                            Ok((Some(page), _)) => {
+                                let (dn, dr) = detail(&page);
+                                if !dn.is_empty() {
+                                    name = dn;
+                                }
+                                rarity = dr;
                             }
-                            rarity = dr;
+                            Ok((None, _)) => {}
+                            Err(e) => {
+                                if let Some(ce) = ctx.err() {
+                                    return Err(ce);
+                                }
+                                if !is_not_found(&e) {
+                                    result.complete_snapshot = false;
+                                }
+                            }
                         }
                     }
                     if name.is_empty() || name.eq_ignore_ascii_case("CARD") {

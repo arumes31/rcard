@@ -643,3 +643,57 @@ test('destroy stops the scanner without a missing device reader', () => {
   assert.doesNotThrow(() => component.destroy());
   assert.equal(component.scanning, false);
 });
+
+test('applyScanResult preserves variant and rarity on top matches', () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => new Response(JSON.stringify({ price: 1 }), { status: 200 });
+  try {
+    const component = scanner.createCardScanner();
+    component.notify = () => {};
+    component.applyScanResult({
+      detected: 'Charizard',
+      id: 'sv1-1',
+      price: 10,
+      top_matches: [
+        { id: 'sv1-1a', name: 'Charizard', variant: 'Reverse Holofoil', rarity: 'Rare', confidence: 90 },
+      ],
+    });
+    assert.equal(component.topMatches[0].variant, 'Reverse Holofoil');
+    assert.equal(component.topMatches[0].rarity, 'Rare');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('startCamera stops stale streams resolved after destroy or a newer request', async (t) => {
+  const originalMedia = global.navigator?.mediaDevices;
+  const resolvers = [];
+  let stopped = 0;
+  const mediaDevices = {
+    getUserMedia: () => new Promise((resolve) => resolvers.push(resolve)),
+    enumerateDevices: async () => [],
+  };
+  Object.defineProperty(global, 'navigator', {
+    value: { mediaDevices },
+    configurable: true,
+    writable: true,
+  });
+  t.after(() => {
+    if (originalMedia === undefined) delete global.navigator;
+    else Object.defineProperty(global, 'navigator', { value: { mediaDevices: originalMedia }, configurable: true, writable: true });
+  });
+
+  const component = scanner.createCardScanner();
+  const makeStream = () => ({ getTracks: () => [{ stop: () => { stopped += 1; } }], getVideoTracks: () => [] });
+
+  const first = component.startCamera();
+  const second = component.startCamera();
+  resolvers[0](makeStream());
+  await first;
+  assert.equal(stopped, 1, 'superseded stream must be stopped');
+
+  component.destroy();
+  resolvers[1](makeStream());
+  await second;
+  assert.equal(stopped, 2, 'stream resolved after destroy must be stopped');
+});

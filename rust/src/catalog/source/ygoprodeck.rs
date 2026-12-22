@@ -22,7 +22,7 @@
 use super::scryfall::{F, go_struct};
 use super::*;
 use crate::catalog::{BoxFut, Game, ImageRecord, PrintingRecord, Provider, sync::Emit};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Default)]
 pub struct YgoprodeckProvider {
@@ -86,20 +86,33 @@ impl YgoprodeckProvider {
                 metadata: Some(go_struct(card, CARD)),
                 ..Default::default()
             };
+            let mut seen_images = HashSet::new();
             for (i, image) in card.arr("card_images").into_iter().enumerate() {
+                let url = image.s("image_url");
+                if url.trim().is_empty() {
+                    continue;
+                }
                 let mut image_id = image.i("id").to_string();
                 if image_id == source_id && i > 0 {
                     image_id = format!("{image_id}:{i}");
                 }
-                record.images.push(ImageRecord { source_image_id: format!("{source_id}:art:{image_id}"), kind: "front".into(), url: image.s("image_url") });
+                let sid = format!("{source_id}:art:{image_id}");
+                if !seen_images.insert(sid.clone()) {
+                    continue;
+                }
+                record.images.push(ImageRecord { source_image_id: sid, kind: "front".into(), url });
             }
             let sets = card.arr("card_sets");
+            let mut seen_printings = HashSet::new();
             for (i, set) in sets.iter().enumerate() {
                 let rarity = set.s("set_rarity");
                 let variant = if rarity.is_empty() { "Normal".to_string() } else { rarity.clone() };
                 let mut pid = format!("{}:{rarity}", set.s("set_code"));
                 if pid == ":" {
                     pid = format!("{source_id}:{i}");
+                }
+                if !seen_printings.insert((pid.clone(), variant.clone())) {
+                    continue;
                 }
                 record.printings.push(PrintingRecord {
                     source_printing_id: pid,
@@ -139,7 +152,14 @@ impl YgoprodeckProvider {
             base = "https://tcgcsv.com/tcgplayer".into();
         }
         let Ok((groups, _)) = get_json(ctx, &self.http, &format!("{base}/2/groups"), &FetchRequest::default()).await else { return images };
-        let by_prefix: HashMap<String, i64> = J(&groups).arr("results").into_iter().map(|g| (g.s("abbreviation").to_uppercase(), g.i("groupId"))).collect();
+        let by_prefix: HashMap<String, i64> = J(&groups)
+            .arr("results")
+            .into_iter()
+            .filter_map(|g| {
+                let abbr = g.s("abbreviation").trim().to_uppercase();
+                if abbr.is_empty() { None } else { Some((abbr, g.i("groupId"))) }
+            })
+            .collect();
         let mut group_ids: Vec<i64> = Vec::new();
         for code in codes {
             let prefix = match code.find('-') {
@@ -152,7 +172,13 @@ impl YgoprodeckProvider {
                 group_ids.push(*id);
             }
         }
-        for group_id in group_ids {
+        for (i, group_id) in group_ids.into_iter().enumerate() {
+            if ctx.check().is_err() {
+                break;
+            }
+            if i > 0 && wait_request_delay(ctx, self.http.request_delay).await.is_err() {
+                break;
+            }
             let Ok((products, _)) = get_json(ctx, &self.http, &format!("{base}/2/{group_id}/products"), &FetchRequest::default()).await else { continue };
             for product in J(&products).arr("results") {
                 let url = product.s("imageUrl");

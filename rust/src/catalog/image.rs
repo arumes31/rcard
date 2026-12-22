@@ -73,7 +73,12 @@ impl ImageProcessor {
         create_dir_all(&store_dir, 0o700).map_err(|e| Error::new(format!("catalog: creating image store directory: {}", go_path_err("mkdir", &store_dir, &e))))?;
         let allowed_hosts = normalize_allowed_hosts(&config.allowed_hosts)?;
         let client = config.client.unwrap_or_else(|| {
-            reqwest::Client::builder().timeout(DEFAULT_IMAGE_TIMEOUT).redirect(reqwest::redirect::Policy::none()).build().expect("http client")
+            reqwest::Client::builder()
+                .timeout(DEFAULT_IMAGE_TIMEOUT)
+                .redirect(reqwest::redirect::Policy::none())
+                .dns_resolver(Arc::new(SafeDnsResolver))
+                .build()
+                .expect("http client")
         });
         Ok(ImageProcessor {
             store_dir,
@@ -202,21 +207,25 @@ impl ImageProcessor {
 
         next_stage("decode");
         let (mime, extension) = sniff_image_type(&data).map_err(|e| image_error(ImageFailureKind::Permanent, e))?;
-        let (width, height) = ::image::ImageReader::new(std::io::Cursor::new(&data))
-            .with_guessed_format()
-            .map_err(|e| perm(format!("catalog: decoding image dimensions: {e}")))?
-            .into_dimensions()
-            .map_err(|e| perm(format!("catalog: decoding image dimensions: {e}")))?;
-        if width == 0 || height == 0 || width as u64 * height as u64 > self.max_pixels {
-            return Err(perm(format!("catalog: decoded image dimensions {width}x{height} exceed {} pixels", self.max_pixels)));
-        }
         let hasher = self.hasher;
+        let max_pixels = self.max_pixels;
         let data = Arc::new(data);
         let decode_data = data.clone();
-        let decoded = tokio::task::spawn_blocking(move || crate::scan::goimg::decode(&decode_data, &mime["image/".len()..]))
-            .await
-            .map_err(|e| perm(format!("catalog: decoding image: {e}")))?
-            .map_err(|e| perm(format!("catalog: decoding image: {e}")))?;
+        let (width, height, decoded) = tokio::task::spawn_blocking(move || -> Result<(u32, u32, Img)> {
+            let (width, height) = ::image::ImageReader::new(std::io::Cursor::new(decode_data.as_slice()))
+                .with_guessed_format()
+                .map_err(|e| Error::new(format!("catalog: decoding image dimensions: {e}")))?
+                .into_dimensions()
+                .map_err(|e| Error::new(format!("catalog: decoding image dimensions: {e}")))?;
+            if width == 0 || height == 0 || width as u64 * height as u64 > max_pixels {
+                return Err(Error::new(format!("catalog: decoded image dimensions {width}x{height} exceed {max_pixels} pixels")));
+            }
+            let decoded = crate::scan::goimg::decode(&decode_data, &mime["image/".len()..]).map_err(|e| Error::new(format!("catalog: decoding image: {e}")))?;
+            Ok((width, height, decoded))
+        })
+        .await
+        .map_err(|e| perm(format!("catalog: decoding image: {e}")))?
+        .map_err(|e| image_error(ImageFailureKind::Permanent, e))?;
         ctx.check()?;
 
         next_stage("hash");
@@ -269,11 +278,15 @@ impl ImageProcessor {
 
     pub fn validate_url(&self, source_id: &str, target: &url::Url) -> Result<()> {
         #[cfg(test)]
-        let scheme_ok = target.scheme().eq_ignore_ascii_case("https") || (self.allow_http && target.scheme() == "http");
+        let allow_http = self.allow_http;
         #[cfg(not(test))]
-        let scheme_ok = target.scheme().eq_ignore_ascii_case("https");
+        let allow_http = false;
+        let scheme_ok = target.scheme().eq_ignore_ascii_case("https") || (allow_http && target.scheme() == "http");
         if !scheme_ok {
             return Err(Error::new("catalog: image URL must use HTTPS"));
+        }
+        if !allow_http && target.port_or_known_default() != Some(443) {
+            return Err(Error::new("catalog: image URL must use port 443"));
         }
         if !target.username().is_empty() || target.password().is_some() {
             return Err(Error::new("catalog: image URL cannot contain user information"));
@@ -282,6 +295,9 @@ impl ImageProcessor {
         if host.is_empty() {
             return Err(Error::new("catalog: image URL hostname is required"));
         }
+        if !allow_http && let Ok(ip) = host.parse::<std::net::IpAddr>() && is_blocked_ip(ip) {
+            return Err(Error::new(format!("catalog: image IP address {} is not allowed", q(&host))));
+        }
         let Some(hosts) = self.allowed_hosts.get(source_id) else {
             return Err(Error::new(format!("catalog: no image host allowlist configured for source {}", q(source_id))));
         };
@@ -289,6 +305,49 @@ impl ImageProcessor {
             return Err(Error::new(format!("catalog: image hostname {} is not allowed for source {}", q(&host), q(source_id))));
         }
         Ok(())
+    }
+}
+
+fn is_blocked_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || v4.is_broadcast()
+                || o[0] == 0
+                || (o[0] == 100 && (o[1] & 0xc0) == 64)
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_blocked_ip(std::net::IpAddr::V4(v4));
+            }
+            let s = v6.segments();
+            v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+struct SafeDnsResolver;
+
+impl reqwest::dns::Resolve for SafeDnsResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            if addrs.is_empty() {
+                return Err(Box::new(std::io::Error::new(std::io::ErrorKind::NotFound, "no addresses found")) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            for addr in &addrs {
+                if is_blocked_ip(addr.ip()) {
+                    return Err(Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("blocked non-public IP {}", addr.ip()))) as Box<dyn std::error::Error + Send + Sync>);
+                }
+            }
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
     }
 }
 
@@ -566,6 +625,10 @@ mod tests {
         assert_eq!(err.msg, "catalog: image URL must use HTTPS");
         let err = p.process(&Ctx::background(), &job("https://user@images.example/x".into())).await.unwrap_err();
         assert_eq!(err.msg, "catalog: image URL cannot contain user information");
+        let err = p.process(&Ctx::background(), &job("https://images.example:8443/x".into())).await.unwrap_err();
+        assert_eq!(err.msg, "catalog: image URL must use port 443");
+        let err = p.process(&Ctx::background(), &job("https://127.0.0.1/x".into())).await.unwrap_err();
+        assert!(err.msg.contains("is not allowed"), "{err}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

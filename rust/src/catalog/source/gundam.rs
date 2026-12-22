@@ -86,10 +86,10 @@ impl Provider for GundamOfficialProvider {
                         }
                     }
                     if card_id.is_empty() && !card.image_path.is_empty() {
-                        // Fallback: the image file name.
-                        let filename = card.image_path.rsplit('/').next().unwrap_or("");
-                        let trimmed = filename.strip_suffix(".webp").unwrap_or(filename);
-                        card_id = trimmed.strip_suffix(".png").unwrap_or(trimmed).split('?').next().unwrap_or("").to_string();
+                        // Fallback: the image file name (strip query string before extension).
+                        let filename = card.image_path.rsplit('/').next().unwrap_or("").split('?').next().unwrap_or("");
+                        let trimmed = filename.strip_suffix(".webp").or_else(|| filename.strip_suffix(".png")).unwrap_or(filename);
+                        card_id = trimmed.to_string();
                     }
                     if card_id.is_empty() || !seen.insert(card_id.clone()) {
                         continue;

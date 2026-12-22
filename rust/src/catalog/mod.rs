@@ -22,11 +22,8 @@
 //!
 //! This module only depends on `crate::{log, db, config}` so the `catalog` binary can
 //! include it with `#[path]`; app-bound code lives in `catalog::workers` (main.rs only).
-#![allow(dead_code)]
-
 pub mod ctx;
 pub mod image;
-pub mod lease;
 pub mod phash;
 pub mod repo;
 pub mod source;
@@ -100,9 +97,6 @@ impl Error {
     pub fn bare(kind: Kind) -> Error {
         Error { msg: kind.sentinel().into(), kinds: vec![kind] }
     }
-    pub fn with_kind(msg: impl Into<String>, kind: Kind) -> Error {
-        Error { msg: msg.into(), kinds: vec![kind] }
-    }
     /// fmt.Errorf("<prefix>: %w", err)
     pub fn wrap(self, prefix: impl fmt::Display) -> Error {
         Error { msg: format!("{prefix}: {}", self.msg), kinds: self.kinds }
@@ -115,9 +109,6 @@ impl Error {
     }
     pub fn is(&self, kind: Kind) -> bool {
         self.kinds.contains(&kind)
-    }
-    pub fn is_ctx(&self) -> bool {
-        self.is(Kind::Canceled) || self.is(Kind::DeadlineExceeded)
     }
     pub fn image_kind(&self) -> Option<ImageFailureKind> {
         self.kinds.iter().find_map(|k| if let Kind::Image(i) = k { Some(*i) } else { None })
@@ -187,6 +178,7 @@ pub enum Game {
     Riftbound,
 }
 
+#[cfg(test)]
 pub const ALL_GAMES: [Game; 30] = [
     Game::Pokemon,
     Game::Magic,
@@ -256,6 +248,7 @@ impl Game {
         }
     }
     /// Go's Game(s).Valid(): only the known names parse.
+    #[cfg(test)]
     pub fn parse(s: &str) -> Option<Game> {
         ALL_GAMES.into_iter().find(|g| g.as_str() == s)
     }
@@ -317,6 +310,7 @@ pub struct FetchResult {
 }
 
 #[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
 pub struct SourceState {
     pub source_id: String,
     pub cursor: String,
@@ -501,6 +495,7 @@ pub struct Completion {
 
 impl Completion {
     /// encoding/json of the untagged Go struct: Go field names in declaration order.
+    #[allow(dead_code)] // used by bin/catalog
     pub fn to_go_json(&self) -> String {
         let f = &self.fetch;
         let c = &self.changes;
@@ -526,6 +521,7 @@ impl Completion {
 }
 
 /// encoding/json string escaping (HTML-safe: <, >, & and U+2028/2029 are \u-escaped).
+#[allow(dead_code)] // used by bin/catalog
 pub fn go_json_string(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -749,6 +745,18 @@ pub(crate) fn validate_image_failure(f: &ImageFailure) -> Result<()> {
         return Err(Error::new("catalog: non-retryable image failure cannot have a retry time"));
     }
     Ok(())
+}
+
+/// time.Time MarshalJSON (RFC3339Nano, trailing zeros trimmed, Z for UTC).
+#[allow(dead_code)] // used by bin/catalog
+pub fn go_time(t: &chrono::DateTime<chrono::Utc>) -> String {
+    let base = t.format("%Y-%m-%dT%H:%M:%S").to_string();
+    let nanos = t.timestamp_subsec_nanos();
+    if nanos == 0 {
+        return format!("{base}Z");
+    }
+    let frac = format!("{nanos:09}");
+    format!("{base}.{}Z", frac.trim_end_matches('0'))
 }
 
 #[cfg(test)]

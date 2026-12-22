@@ -21,7 +21,7 @@
 //! Go: source/scryfall.go
 use super::*;
 use crate::catalog::{BoxFut, Game, ImageRecord, PrintingRecord, Provider, sync::Emit};
-use std::io::{BufRead, Seek, Write};
+use std::io::{BufRead, Read, Seek, Write};
 
 #[derive(Clone, Default)]
 pub struct ScryfallProvider {
@@ -34,7 +34,6 @@ pub struct ScryfallProvider {
 pub(super) enum F {
     S,
     I,
-    B,
     /// []string (nil -> null)
     Strs,
     /// []struct (nil -> null)
@@ -50,7 +49,6 @@ pub(super) fn go_struct(v: J, fields: &[(&str, F)]) -> Value {
         let out = match kind {
             F::S => Value::String(f.str()),
             F::I => Value::from(f.int()),
-            F::B => Value::Bool(matches!(f.0, Value::Bool(true))),
             F::Strs => match f.0 {
                 Value::Array(_) => Value::Array(f.items().into_iter().map(|x| Value::String(x.str())).collect()),
                 _ => Value::Null,
@@ -118,7 +116,7 @@ impl ScryfallProvider {
         // Database writes may outlast the download timeout: finish and close the
         // bounded download before emitting any records.
         let path = std::env::temp_dir().join(format!("rcard-scryfall-{}.jsonl.gz", rand::random::<u64>()));
-        let _cleanup = Cleanup(path.clone());
+        let cleanup = Cleanup(path.clone());
         let mut file = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -147,62 +145,90 @@ impl ScryfallProvider {
             return Err(Error::new(format!("scryfall: bulk download exceeds {max} bytes")));
         }
         file.rewind().map_err(|e| Error::new(format!("scryfall: rewind bulk download: {e}")))?;
-        let gz = flate2::read::GzDecoder::new(file);
-        let mut reader = std::io::BufReader::new(gz);
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let n = reader.read_until(b'\n', &mut line).map_err(|e| Error::new(format!("scryfall: read JSONL bulk data: {e}")))?;
-            if n == 0 {
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<CardRecord>(64);
+        let parse_ctx = ctx.clone();
+        let reader_task = tokio::task::spawn_blocking(move || -> Result<()> {
+            let _cleanup = cleanup;
+            const MAX_UNCOMPRESSED_BYTES: u64 = 4 << 30;
+            const MAX_LINE_BYTES: usize = 16 << 20;
+            let gz = flate2::read::MultiGzDecoder::new(file).take(MAX_UNCOMPRESSED_BYTES);
+            let mut reader = std::io::BufReader::new(gz);
+            let mut line = Vec::new();
+            let mut emitted: i64 = 0;
+            loop {
+                parse_ctx.check()?;
+                line.clear();
+                let n = (&mut reader)
+                    .take((MAX_LINE_BYTES as u64) + 2)
+                    .read_until(b'\n', &mut line)
+                    .map_err(|e| Error::new(format!("scryfall: read JSONL bulk data: {e}")))?;
+                if n == 0 {
+                    break;
+                }
+                let text = line.strip_suffix(b"\n").unwrap_or(&line);
+                let text = text.strip_suffix(b"\r").unwrap_or(text);
+                if text.len() > MAX_LINE_BYTES {
+                    return Err(Error::new("scryfall: read JSONL bulk data: bufio.Scanner: token too long"));
+                }
+                let card = decode_json(text).map_err(|e| Error::new(format!("scryfall: decode JSONL record {}: {e}", emitted + 1)))?;
+                let c = J(&card);
+                if !c.strings("games").iter().any(|g| g == "paper") {
+                    continue;
+                }
+                let id = c.s("id");
+                let mut record = CardRecord {
+                    source_card_id: id.clone(),
+                    name: c.s("name"),
+                    set_code: c.s("set"),
+                    set_name: c.s("set_name"),
+                    collector_number: c.s("collector_number"),
+                    language: c.s("lang"),
+                    rarity: c.s("rarity"),
+                    released_at: parse_date(&c.s("released_at")),
+                    metadata: Some(card.clone()),
+                    ..Default::default()
+                };
+                let url = preferred_image(c.get("image_uris"));
+                if !url.is_empty() {
+                    record.images.push(ImageRecord { source_image_id: format!("{id}:front"), kind: "front".into(), url });
+                }
+                for (i, face) in c.arr("card_faces").into_iter().enumerate() {
+                    let url = preferred_image(face.get("image_uris"));
+                    if !url.is_empty() {
+                        record.images.push(ImageRecord { source_image_id: format!("{id}:face:{i}"), kind: format!("face_{i}"), url });
+                    }
+                }
+                record.printings = vec![PrintingRecord {
+                    source_printing_id: id,
+                    set_code: record.set_code.clone(),
+                    set_name: record.set_name.clone(),
+                    collector_number: record.collector_number.clone(),
+                    rarity: record.rarity.clone(),
+                    language: record.language.clone(),
+                    released_at: record.released_at,
+                    source_image_ids: image_ids(&record.images),
+                    ..Default::default()
+                }];
+                if tx.blocking_send(record).is_err() {
+                    return Ok(());
+                }
+                emitted += 1;
+            }
+            Ok(())
+        });
+        let mut emit_err: Option<Error> = None;
+        while let Some(record) = rx.recv().await {
+            if let Err(e) = emit_record(emit, record, &mut result).await {
+                emit_err = Some(e);
                 break;
             }
-            ctx.check()?;
-            let text = line.strip_suffix(b"\n").unwrap_or(&line);
-            let text = text.strip_suffix(b"\r").unwrap_or(text);
-            if text.len() > 16 << 20 {
-                return Err(Error::new("scryfall: read JSONL bulk data: bufio.Scanner: token too long"));
-            }
-            let card = decode_json(text).map_err(|e| Error::new(format!("scryfall: decode JSONL record {}: {e}", result.count + 1)))?;
-            let c = J(&card);
-            if !c.strings("games").iter().any(|g| g == "paper") {
-                continue;
-            }
-            let id = c.s("id");
-            let mut record = CardRecord {
-                source_card_id: id.clone(),
-                name: c.s("name"),
-                set_code: c.s("set"),
-                set_name: c.s("set_name"),
-                collector_number: c.s("collector_number"),
-                language: c.s("lang"),
-                rarity: c.s("rarity"),
-                released_at: parse_date(&c.s("released_at")),
-                metadata: Some(card.clone()),
-                ..Default::default()
-            };
-            let url = preferred_image(c.get("image_uris"));
-            if !url.is_empty() {
-                record.images.push(ImageRecord { source_image_id: format!("{id}:front"), kind: "front".into(), url });
-            }
-            for (i, face) in c.arr("card_faces").into_iter().enumerate() {
-                let url = preferred_image(face.get("image_uris"));
-                if !url.is_empty() {
-                    record.images.push(ImageRecord { source_image_id: format!("{id}:face:{i}"), kind: format!("face_{i}"), url });
-                }
-            }
-            record.printings = vec![PrintingRecord {
-                source_printing_id: id,
-                set_code: record.set_code.clone(),
-                set_name: record.set_name.clone(),
-                collector_number: record.collector_number.clone(),
-                rarity: record.rarity.clone(),
-                language: record.language.clone(),
-                released_at: record.released_at,
-                source_image_ids: image_ids(&record.images),
-                ..Default::default()
-            }];
-            emit_record(emit, record, &mut result).await?;
         }
+        drop(rx);
+        let parse_res = reader_task.await.map_err(|e| Error::new(format!("scryfall: reader task failed: {e}")))?;
+        if let Some(e) = emit_err {
+            return Err(e);
+        }
+        parse_res?;
         ctx.check()?;
         Ok(result)
     }

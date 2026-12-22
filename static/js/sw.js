@@ -81,9 +81,11 @@ self.addEventListener('fetch', (event) => {
   if (!url.pathname.startsWith('/static/')) return;
 
   const cacheKey = url.pathname;
+  const requestedVersion = url.searchParams.get('v');
+  const versionMatches = !requestedVersion || requestedVersion === BUILD_VERSION;
   const cachePromise = caches.open(CACHE_NAME);
   const networkPromise = fetch(request).then(async (response) => {
-    if (response.ok) {
+    if (response.ok && versionMatches) {
       const cache = await cachePromise;
       await cache.put(cacheKey, response.clone());
     }
@@ -92,9 +94,11 @@ self.addEventListener('fetch', (event) => {
 
   event.waitUntil(networkPromise.then(() => undefined).catch(() => undefined));
   event.respondWith((async () => {
-    const cache = await cachePromise;
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
+    if (versionMatches) {
+      const cache = await cachePromise;
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    }
     try {
       return await networkPromise;
     } catch {

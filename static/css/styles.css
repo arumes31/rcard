@@ -9,6 +9,7 @@
    follows the selected trading card game. Only --tcg-accent is authored; the
    derived tones are computed with color-mix so a new game needs one line.
    --------------------------------------------------------------------------- */
+:root,
 .scanner-shell {
     --tcg-accent: #ef4444;
     --tcg-accent-soft: color-mix(in srgb, var(--tcg-accent) 36%, transparent);
@@ -503,7 +504,7 @@
 }
 
 html[data-theme="dark"] .skeleton {
-    background-image: linear-gradient(90deg, #ffffff0f 25%, var(--tcg-accent)1a 50%, #ffffff0f 75%);
+    background-image: linear-gradient(90deg, #ffffff0f 25%, var(--tcg-accent-faint) 50%, #ffffff0f 75%);
 }
 
 @keyframes shimmer {
