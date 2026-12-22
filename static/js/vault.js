@@ -276,8 +276,12 @@ function initSwipeToDelete(root = document) {
 					btn.style.cssText = 'position:absolute;right:-80px;top:0;bottom:0;width:80px;background:#ef4444;color:white;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;';
 					btn.setAttribute('aria-label', 'Remove card from vault');
 					btn.setAttribute('title', 'Remove card from vault');
+					btn.setAttribute('data-i18n-attrs', 'title aria-label');
 					btn.addEventListener('click', async () => {
-						if (!window.confirm('Remove this card from your vault?')) return;
+						const confirmMsg = window.RcardI18n?.t
+							? window.RcardI18n.t('Remove this card from your vault?')
+							: 'Remove this card from your vault?';
+						if (!window.confirm(confirmMsg)) return;
 						triggerHaptic(20);
 						const itemId = item.getAttribute('data-id');
 						if (itemId && typeof htmx !== 'undefined') {

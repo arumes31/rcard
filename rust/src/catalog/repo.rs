@@ -305,8 +305,8 @@ impl PostgresRepository {
                 sqlx::query(
                     "UPDATE catalog_source_state
 		 SET cursor = $2,
-		     etag = CASE WHEN $7 THEN COALESCE(NULLIF($3, ''), etag) WHEN $9 THEN $3 ELSE NULL END,
-		     last_modified = CASE WHEN $7 THEN COALESCE(NULLIF($4, ''), last_modified) WHEN $9 THEN $4 ELSE NULL END,
+		     etag = CASE WHEN $9 OR $7 THEN $3 ELSE NULL END,
+		     last_modified = CASE WHEN $9 OR $7 THEN $4 ELSE NULL END,
 		     upstream_version = CASE WHEN $7 THEN COALESCE(NULLIF($5, ''), upstream_version) ELSE $5 END,
 		     last_success_at = NOW(),
 		     last_full_sync_at = CASE
@@ -933,9 +933,22 @@ async fn upsert_images(ctx: &Ctx, tx: &mut Tx, card_id: &str, images: &[ImageRec
             ctx.run(sqlx::query("DELETE FROM card_fingerprints WHERE image_id = $1").bind(image_id).execute(&mut **tx))
                 .await?
                 .map_err(|e| db_err(&format!("catalog: clearing stale fingerprints for image {}", q(&image.source_image_id)), e))?;
-            ctx.run(sqlx::query("UPDATE cards SET phash = NULL WHERE id = $1").bind(card_id).execute(&mut **tx))
-                .await?
-                .map_err(|e| db_err(&format!("catalog: clearing stale card fingerprint for image {}", q(&image.source_image_id)), e))?;
+            ctx.run(
+                sqlx::query(
+                    "UPDATE cards SET phash = NULL
+                     WHERE id = $1
+                       AND NOT EXISTS (
+                           SELECT 1 FROM card_images ci
+                           JOIN card_fingerprints cf ON cf.image_id = ci.id
+                           WHERE ci.card_id = $1 AND ci.id <> $2 AND ci.status = 'ready'
+                       )",
+                )
+                .bind(card_id)
+                .bind(image_id)
+                .execute(&mut **tx),
+            )
+            .await?
+            .map_err(|e| db_err(&format!("catalog: clearing stale card fingerprint for image {}", q(&image.source_image_id)), e))?;
         }
         if inserted {
             counts.images_inserted += 1;

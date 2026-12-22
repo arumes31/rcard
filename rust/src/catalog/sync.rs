@@ -183,7 +183,12 @@ impl<'r> Syncer<'r> {
                 let detail = panic_message(&payload);
                 return Err(Failure::Panic(payload, format!("catalog: source {} panicked: {detail}", q(source_id))));
             }
-            Ok(Err(e)) => return Err(Failure::Error(e)),
+            Ok(Err(e)) => {
+                if let Some(ce) = failure.lock().unwrap().take() {
+                    return Err(Failure::Error(ce));
+                }
+                return Err(Failure::Error(e));
+            }
             Ok(Ok(f)) => f,
         };
         let (records, emitted) = consumed.map_err(Failure::Error)?;
@@ -409,6 +414,33 @@ mod tests {
         let s = Syncer::new(&repo, 0);
         let out = AssertUnwindSafe(s.sync(&Ctx::background(), &PanicProvider, SyncMode::Full, FetchRequest::default())).catch_unwind().await;
         assert!(out.is_err());
+        assert_eq!(state(&repo), (true, false));
+    }
+
+    struct CancelAwareInvalidProvider;
+    impl Provider for CancelAwareInvalidProvider {
+        fn id(&self) -> String {
+            "source".into()
+        }
+        fn game(&self) -> Game {
+            Game::Pokemon
+        }
+        fn fetch<'a>(&'a self, ctx: &'a Ctx, _: FetchRequest, emit: &'a Emit) -> BoxFut<'a, Result<FetchResult>> {
+            Box::pin(async move {
+                let _ = emit.emit(CardRecord { source_card_id: "bad".into(), ..Default::default() }).await;
+                ctx.done().await;
+                Err(Error::bare(Kind::Canceled))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn consumer_error_wins_over_provider_cancellation() {
+        let repo = TestRepo::default();
+        let s = Syncer::new(&repo, 0);
+        let err = s.sync(&Ctx::background(), &CancelAwareInvalidProvider, SyncMode::Full, FetchRequest::default()).await.unwrap_err();
+        assert!(!err.is(Kind::Canceled), "{err}");
+        assert!(err.msg.contains("invalid record 1"), "{err}");
         assert_eq!(state(&repo), (true, false));
     }
 }

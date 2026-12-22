@@ -53,6 +53,7 @@ test('currentView maps nested binder detail routes to binders', () => {
 test('initSwipeToDelete sets icon button tooltip and aborts delete when confirm is declined', async () => {
   const listeners = {};
   let confirmCalls = 0;
+  let lastConfirmMsg = null;
   let fetchCalls = 0;
   let dispatched = null;
   let createdBtn = null;
@@ -82,7 +83,8 @@ test('initSwipeToDelete sets icon button tooltip and aborts delete when confirm 
       location: { pathname: '/dashboard', search: '' },
       addEventListener: () => {},
       dispatchEvent: (ev) => { dispatched = ev; },
-      confirm: () => { confirmCalls += 1; return false; },
+      confirm: (msg) => { confirmCalls += 1; lastConfirmMsg = msg; return false; },
+      RcardI18n: { t: (msg) => (msg === 'Remove this card from your vault?' ? 'Diese Karte aus deinem Tresor entfernen?' : msg) },
     },
     document: {
       body: { addEventListener: () => {} },
@@ -108,8 +110,10 @@ test('initSwipeToDelete sets icon button tooltip and aborts delete when confirm 
   assert.ok(createdBtn);
   assert.equal(createdBtn.attrs.title, 'Remove card from vault');
   assert.equal(createdBtn.attrs['aria-label'], 'Remove card from vault');
+  assert.equal(createdBtn.attrs['data-i18n-attrs'], 'title aria-label');
   await createdBtn.click();
   assert.equal(confirmCalls, 1);
+  assert.equal(lastConfirmMsg, 'Diese Karte aus deinem Tresor entfernen?');
   assert.equal(fetchCalls, 0);
   assert.equal(dispatched, null);
 });

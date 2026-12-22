@@ -67,7 +67,7 @@ impl Provider for GatcgProvider {
 }
 
 impl GatcgProvider {
-    async fn run(&self, ctx: &Ctx, request: FetchRequest, emit: &Emit) -> Result<FetchResult> {
+    async fn run(&self, ctx: &Ctx, _request: FetchRequest, emit: &Emit) -> Result<FetchResult> {
         let mut base = self.base_url.trim_end_matches('/').to_string();
         if base.is_empty() {
             base = "https://api.gatcg.com".into();
@@ -80,8 +80,7 @@ impl GatcgProvider {
                 wait_request_delay(ctx, self.http.request_delay).await?;
             }
             let endpoint = format!("{base}/cards/search?page={page}");
-            let page_req = if page == 1 { &request } else { &FetchRequest::default() };
-            let (response, meta) = match get_json(ctx, &self.http, &endpoint, page_req).await {
+            let (response, meta) = match get_json(ctx, &self.http, &endpoint, &FetchRequest::default()).await {
                 Ok(v) => v,
                 Err(e) => {
                     if let Some(ce) = ctx.err() {
@@ -93,10 +92,6 @@ impl GatcgProvider {
             if page == 1 {
                 result.etag = meta.etag;
                 result.last_modified = meta.last_modified;
-                result.not_modified = meta.not_modified;
-                if meta.not_modified {
-                    return Ok(result);
-                }
             }
             let r = J(&response);
             let data = r.arr("data");

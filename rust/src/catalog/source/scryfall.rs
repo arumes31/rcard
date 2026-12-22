@@ -150,71 +150,7 @@ impl ScryfallProvider {
         let reader_task = tokio::task::spawn_blocking(move || -> Result<()> {
             let _cleanup = cleanup;
             const MAX_UNCOMPRESSED_BYTES: u64 = 4 << 30;
-            const MAX_LINE_BYTES: usize = 16 << 20;
-            let gz = flate2::read::MultiGzDecoder::new(file).take(MAX_UNCOMPRESSED_BYTES);
-            let mut reader = std::io::BufReader::new(gz);
-            let mut line = Vec::new();
-            let mut emitted: i64 = 0;
-            loop {
-                parse_ctx.check()?;
-                line.clear();
-                let n = (&mut reader)
-                    .take((MAX_LINE_BYTES as u64) + 2)
-                    .read_until(b'\n', &mut line)
-                    .map_err(|e| Error::new(format!("scryfall: read JSONL bulk data: {e}")))?;
-                if n == 0 {
-                    break;
-                }
-                let text = line.strip_suffix(b"\n").unwrap_or(&line);
-                let text = text.strip_suffix(b"\r").unwrap_or(text);
-                if text.len() > MAX_LINE_BYTES {
-                    return Err(Error::new("scryfall: read JSONL bulk data: bufio.Scanner: token too long"));
-                }
-                let card = decode_json(text).map_err(|e| Error::new(format!("scryfall: decode JSONL record {}: {e}", emitted + 1)))?;
-                let c = J(&card);
-                if !c.strings("games").iter().any(|g| g == "paper") {
-                    continue;
-                }
-                let id = c.s("id");
-                let mut record = CardRecord {
-                    source_card_id: id.clone(),
-                    name: c.s("name"),
-                    set_code: c.s("set"),
-                    set_name: c.s("set_name"),
-                    collector_number: c.s("collector_number"),
-                    language: c.s("lang"),
-                    rarity: c.s("rarity"),
-                    released_at: parse_date(&c.s("released_at")),
-                    metadata: Some(card.clone()),
-                    ..Default::default()
-                };
-                let url = preferred_image(c.get("image_uris"));
-                if !url.is_empty() {
-                    record.images.push(ImageRecord { source_image_id: format!("{id}:front"), kind: "front".into(), url });
-                }
-                for (i, face) in c.arr("card_faces").into_iter().enumerate() {
-                    let url = preferred_image(face.get("image_uris"));
-                    if !url.is_empty() {
-                        record.images.push(ImageRecord { source_image_id: format!("{id}:face:{i}"), kind: format!("face_{i}"), url });
-                    }
-                }
-                record.printings = vec![PrintingRecord {
-                    source_printing_id: id,
-                    set_code: record.set_code.clone(),
-                    set_name: record.set_name.clone(),
-                    collector_number: record.collector_number.clone(),
-                    rarity: record.rarity.clone(),
-                    language: record.language.clone(),
-                    released_at: record.released_at,
-                    source_image_ids: image_ids(&record.images),
-                    ..Default::default()
-                }];
-                if tx.blocking_send(record).is_err() {
-                    return Ok(());
-                }
-                emitted += 1;
-            }
-            Ok(())
+            read_bulk_jsonl(&parse_ctx, file, &tx, MAX_UNCOMPRESSED_BYTES)
         });
         let mut emit_err: Option<Error> = None;
         while let Some(record) = rx.recv().await {
@@ -232,6 +168,80 @@ impl ScryfallProvider {
         ctx.check()?;
         Ok(result)
     }
+}
+
+fn read_bulk_jsonl(parse_ctx: &Ctx, file: std::fs::File, tx: &tokio::sync::mpsc::Sender<CardRecord>, max_uncompressed: u64) -> Result<()> {
+    const MAX_LINE_BYTES: usize = 16 << 20;
+    // Read one byte past max_uncompressed so a stream ending at the limit is distinct from truncation.
+    let gz = flate2::read::MultiGzDecoder::new(file).take(max_uncompressed.saturating_add(1));
+    let mut reader = std::io::BufReader::new(gz);
+    let mut line = Vec::new();
+    let mut emitted: i64 = 0;
+    let mut total_bytes: u64 = 0;
+    loop {
+        parse_ctx.check()?;
+        line.clear();
+        let n = (&mut reader)
+            .take((MAX_LINE_BYTES as u64) + 2)
+            .read_until(b'\n', &mut line)
+            .map_err(|e| Error::new(format!("scryfall: read JSONL bulk data: {e}")))?;
+        total_bytes = total_bytes.saturating_add(n as u64);
+        if total_bytes > max_uncompressed {
+            return Err(Error::new(format!("scryfall: decompressed bulk data exceeds {max_uncompressed} bytes")));
+        }
+        if n == 0 {
+            break;
+        }
+        let text = line.strip_suffix(b"\n").unwrap_or(&line);
+        let text = text.strip_suffix(b"\r").unwrap_or(text);
+        if text.len() > MAX_LINE_BYTES {
+            return Err(Error::new("scryfall: read JSONL bulk data: bufio.Scanner: token too long"));
+        }
+        let card = decode_json(text).map_err(|e| Error::new(format!("scryfall: decode JSONL record {}: {e}", emitted + 1)))?;
+        let c = J(&card);
+        if !c.strings("games").iter().any(|g| g == "paper") {
+            continue;
+        }
+        let id = c.s("id");
+        let mut record = CardRecord {
+            source_card_id: id.clone(),
+            name: c.s("name"),
+            set_code: c.s("set"),
+            set_name: c.s("set_name"),
+            collector_number: c.s("collector_number"),
+            language: c.s("lang"),
+            rarity: c.s("rarity"),
+            released_at: parse_date(&c.s("released_at")),
+            metadata: Some(card.clone()),
+            ..Default::default()
+        };
+        let url = preferred_image(c.get("image_uris"));
+        if !url.is_empty() {
+            record.images.push(ImageRecord { source_image_id: format!("{id}:front"), kind: "front".into(), url });
+        }
+        for (i, face) in c.arr("card_faces").into_iter().enumerate() {
+            let url = preferred_image(face.get("image_uris"));
+            if !url.is_empty() {
+                record.images.push(ImageRecord { source_image_id: format!("{id}:face:{i}"), kind: format!("face_{i}"), url });
+            }
+        }
+        record.printings = vec![PrintingRecord {
+            source_printing_id: id,
+            set_code: record.set_code.clone(),
+            set_name: record.set_name.clone(),
+            collector_number: record.collector_number.clone(),
+            rarity: record.rarity.clone(),
+            language: record.language.clone(),
+            released_at: record.released_at,
+            source_image_ids: image_ids(&record.images),
+            ..Default::default()
+        }];
+        if tx.blocking_send(record).is_err() {
+            return Ok(());
+        }
+        emitted += 1;
+    }
+    Ok(())
 }
 
 struct Cleanup(std::path::PathBuf);
@@ -306,5 +316,22 @@ mod tests {
                 _ => assert!(result.is_err(), "{mode}"),
             }
         }
+    }
+
+    #[test]
+    fn uncompressed_limit_allows_exact_eof_and_rejects_overflow() {
+        let line = "{\"id\":\"a\",\"games\":[\"paper\"]}\n";
+        let one_len = line.len() as u64;
+        let path = std::env::temp_dir().join(format!("rcard-scryfall-limit-{}.gz", std::process::id()));
+        let _cleanup = Cleanup(path.clone());
+        std::fs::write(&path, gz(&[line])).unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+        assert!(read_bulk_jsonl(&Ctx::background(), std::fs::File::open(&path).unwrap(), &tx, one_len).is_ok());
+        assert!(rx.try_recv().is_ok());
+
+        std::fs::write(&path, gz(&[line, line])).unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::channel(4);
+        let err = read_bulk_jsonl(&Ctx::background(), std::fs::File::open(&path).unwrap(), &tx, one_len).unwrap_err();
+        assert!(err.msg.contains("exceeds"), "{err}");
     }
 }

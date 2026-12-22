@@ -102,8 +102,8 @@ impl PagedSite {
         if page_count <= 1 {
             return Ok(result);
         }
-        // Stream pages with 5 workers, emitting in page order and aborting on first error.
-        let mut pages = futures_util::stream::iter(2..=page_count)
+        // Collect all pages with 5 workers before emitting in page order so failures do not publish partial later pages.
+        let pages: Vec<Result<(String, String)>> = futures_util::stream::iter(2..=page_count)
             .map(|page| async move {
                 ctx.check()?;
                 wait_request_delay(ctx, http.request_delay).await?;
@@ -111,10 +111,12 @@ impl PagedSite {
                 let (doc, _) = get_document(ctx, http, &endpoint, &FetchRequest::default())
                     .await
                     .map_err(|e| e.wrap(format!("{} page {page}", self.label)))?;
-                Ok::<_, Error>((endpoint, doc.unwrap_or_default()))
+                Ok((endpoint, doc.unwrap_or_default()))
             })
-            .buffered(5);
-        while let Some(res) = pages.next().await {
+            .buffered(5)
+            .collect()
+            .await;
+        for res in pages {
             let (endpoint, doc) = res?;
             for record in (self.parse)(&doc, &endpoint, &mut seen) {
                 emit_record(emit, record, &mut result).await?;

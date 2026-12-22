@@ -146,12 +146,14 @@ async fn run(args: &[String]) -> Result<()> {
     let migrations = std::path::absolute("migrations").map_err(|e| Error::new(format!("catalog: resolve migrations: {e}")))?;
     migrate::apply(&pool, &migrations.to_string_lossy()).await.map_err(Error::new)?;
     let root_ctx = Ctx::background().with_cancel();
-    let cancel_ctx = root_ctx.clone();
-    tokio::spawn(async move {
-        if tokio::signal::ctrl_c().await.is_ok() {
-            cancel_ctx.cancel(Some(Error::bare(Kind::Canceled)));
-        }
-    });
+    if matches!(cmd, Command::Sync(..) | Command::Images(..)) {
+        let cancel_ctx = root_ctx.clone();
+        tokio::spawn(async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                cancel_ctx.cancel(Some(Error::bare(Kind::Canceled)));
+            }
+        });
+    }
     match cmd {
         Command::Sync(f, mode) => run_sync(&root_ctx, &pool, f, mode).await,
         Command::Status => run_status(&pool).await,
