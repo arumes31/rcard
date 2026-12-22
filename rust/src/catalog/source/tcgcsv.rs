@@ -60,7 +60,6 @@ pub(crate) fn pick(v: J, fields: &[(&str, F)]) -> Value {
 pub struct TcgcsvProvider {
     pub http: HttpOptions,
     pub base_url: String,
-    pub image_base_url: String,
     pub category_id: i64,
     pub provider_id: String,
     pub game_type: Game,
@@ -70,18 +69,13 @@ pub struct TcgcsvProvider {
 
 impl TcgcsvProvider {
     pub fn new(http: HttpOptions, category_id: i64, provider_id: &str, game_type: Game, default_set: &str) -> TcgcsvProvider {
-        TcgcsvProvider { http, base_url: String::new(), image_base_url: String::new(), category_id, provider_id: provider_id.into(), game_type, default_set: default_set.into(), max_groups: 0 }
+        TcgcsvProvider { http, base_url: String::new(), category_id, provider_id: provider_id.into(), game_type, default_set: default_set.into(), max_groups: 0 }
     }
 }
 
+#[cfg(test)]
 pub fn new_cookie_run_provider(o: HttpOptions) -> TcgcsvProvider {
     TcgcsvProvider::new(o, 90, "cookierun_braverse", Game::CookieRun, "CookieRun")
-}
-pub fn new_force_of_will_provider(o: HttpOptions) -> TcgcsvProvider {
-    TcgcsvProvider::new(o, 17, "force_of_will", Game::ForceOfWill, "ForceOfWill")
-}
-pub fn new_wixoss_provider(o: HttpOptions) -> TcgcsvProvider {
-    TcgcsvProvider::new(o, 67, "wixoss", Game::WIXOSS, "WIXOSS")
 }
 
 pub fn tcgcsv_variant(game: Game, name: &str, number: &str) -> String {
@@ -211,6 +205,7 @@ impl Provider for TcgcsvProvider {
                         collector_number: num,
                         language: "en".into(),
                         rarity,
+                        variant: record.variant.clone(),
                         source_image_ids: image_ids(&record.images),
                         ..Default::default()
                     }];

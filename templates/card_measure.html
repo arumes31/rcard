@@ -58,10 +58,10 @@
                 </div>
             </div>
             <div class="measure-zoom" x-show="current.image">
-                <button data-i18n-attrs="aria-label" type="button" @click="setZoom(zoom / 1.3)" aria-label="Zoom out" :disabled="zoom <= 1">−</button>
+                <button data-i18n-attrs="aria-label title" type="button" @click="setZoom(zoom / 1.3)" aria-label="Zoom out" title="Zoom out" :disabled="zoom <= 1">−</button>
                 <label><span data-i18n class="sr-only">Image zoom</span><input type="range" min="1" max="15" step="0.1" :value="zoom" @input="setZoom($event.target.value)"></label>
                 <output x-text="zoom.toFixed(1) + '×'"></output>
-                <button data-i18n-attrs="aria-label" type="button" @click="setZoom(zoom * 1.3)" aria-label="Zoom in" :disabled="zoom >= 15">+</button>
+                <button data-i18n-attrs="aria-label title" type="button" @click="setZoom(zoom * 1.3)" aria-label="Zoom in" title="Zoom in" :disabled="zoom >= 15">+</button>
                 <button data-i18n type="button" @click="fit()">Fit</button>
             </div>
             <p data-i18n class="measure-hint" x-show="current.image">Drag the photo to pan. Pinch or scroll to zoom. Use arrow keys for fine adjustments; Shift for smaller steps.</p>
@@ -89,7 +89,7 @@
                 <fieldset :disabled="!current.image || busy || perspective" class="measure-fine">
                     <legend data-i18n class="sr-only">Fine adjustment</legend>
                     <label data-i18n for="measure-edge">Adjust side</label><select id="measure-edge" x-model="edge"><option data-i18n value="left">Left</option><option data-i18n value="right">Right</option><option data-i18n value="top">Top</option><option data-i18n value="bottom">Bottom</option></select>
-                    <div class="measure-nudge"><button data-i18n-attrs="aria-label" type="button" @click="nudge(-0.01)" aria-label="Move guide back by 0.01 percent">−</button><label><span data-i18n class="sr-only">Guide position as percentage of image</span><input type="number" step="0.01" :min="selectedLimits[0]" :max="selectedLimits[1]" :value="selectedValue.toFixed(2)" @change="setGuide($event.target.value)"></label><span>%</span><button data-i18n-attrs="aria-label" type="button" @click="nudge(0.01)" aria-label="Move guide forward by 0.01 percent">+</button></div>
+                    <div class="measure-nudge"><button data-i18n-attrs="aria-label title" type="button" @click="nudge(-0.01)" aria-label="Move guide back by 0.01 percent" title="Move guide back by 0.01 percent">−</button><label><span data-i18n class="sr-only">Guide position as percentage of image</span><input type="number" step="0.01" :min="selectedLimits[0]" :max="selectedLimits[1]" :value="selectedValue.toFixed(2)" @change="setGuide($event.target.value)"></label><span>%</span><button data-i18n-attrs="aria-label title" type="button" @click="nudge(0.01)" aria-label="Move guide forward by 0.01 percent" title="Move guide forward by 0.01 percent">+</button></div>
                     <input data-i18n-attrs="aria-label" type="range" :min="selectedLimits[0]" :max="selectedLimits[1]" step="0.01" :value="selectedValue" @input="setGuide($event.target.value)" aria-label="Selected guide position">
                 </fieldset>
                 <div class="measure-actions"><button data-i18n type="button" @click="autoDetect()" :disabled="!current.image || busy || perspective">Suggest borders</button><button data-i18n type="button" @click="resetGuides()" :disabled="!current.image || busy || perspective">Reset guides</button></div>

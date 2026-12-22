@@ -53,9 +53,11 @@ struct GridCard {
 }
 
 fn parse_page(doc: &Html) -> Page {
-    if count(doc, "dl.modalCol[id]") > 0 {
+    static MODAL: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("dl.modalCol[id]"));
+    static GRID: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("li.cardImgCol"));
+    if doc.select(&MODAL).next().is_some() {
         return Page::Modal(
-            doc.select(&sel("dl.modalCol[id]"))
+            doc.select(&MODAL)
                 .map(|card| {
                     let mut image_path = first_attr(card, ".frontCol img[data-src]", "data-src");
                     if image_path.is_empty() {
@@ -73,7 +75,7 @@ fn parse_page(doc: &Html) -> Page {
         );
     }
     Page::Grid(
-        doc.select(&sel("li.cardImgCol"))
+        doc.select(&GRID)
             .map(|card| {
                 let mut image_path = first_attr(card, "img", "data-src");
                 if image_path.is_empty() {
@@ -135,13 +137,15 @@ impl Provider for UnionArenaOfficialProvider {
                                 continue;
                             }
                             let collector_number = if card.collector_number.is_empty() { card.visual_id.clone() } else { card.collector_number };
+                            let name = if card.name.trim().is_empty() { collector_number.clone() } else { card.name };
+                            let set_name = if item.name.trim().is_empty() { item.code.clone() } else { item.name.clone() };
                             let image_url = resolve(&series_url, &card.image_path);
                             let variant = if card.visual_id.contains("_p") { "Parallel" } else { "Normal" };
                             let record = bandai_record(
                                 &card.visual_id,
-                                &card.name,
+                                &name,
                                 &item.code,
-                                &item.name,
+                                &set_name,
                                 &collector_number,
                                 &card.rarity,
                                 variant,

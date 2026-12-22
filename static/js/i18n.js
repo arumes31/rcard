@@ -41,7 +41,6 @@
     "Set": "Set",
     "Open binder": "Ordner öffnen",
     "Back to collection": "Zurück zur Sammlung",
-    "Custom value: {0}{1}": "Eigener Wert: {0}{1}",
     "binder_id is required": "Eine Ordner-ID ist erforderlich",
     "Card not found": "Karte nicht gefunden",
     "card_id is required": "Eine Karten-ID ist erforderlich",
@@ -562,7 +561,6 @@
     "Price for the etched printing": "Preis der Etched-Variante",
     "Price checked:": "Preis geprüft",
     "Price lookup failed": "Preisabfrage fehlgeschlagen",
-    "price lookup failed with {0}": "Preisabfrage mit Status {0} fehlgeschlagen",
     "Price lookup unavailable": "Preisabfrage nicht verfügbar",
     "Missing card id": "Karten-ID fehlt",
     "Fetching price…": "Marktpreis wird ermittelt…",
@@ -711,10 +709,13 @@
     "← Collection": "← Sammlung",
     "None of these match? Adjust the crop and retry.": "Keine passende dabei? Passe den Zuschnitt an und versuche es erneut.",
     "Request body too large": "Anfragekörper ist zu groß",
-    "Invalid form submission": "Ungültige Formularübermittlung"
+    "Invalid form submission": "Ungültige Formularübermittlung",
+    "Remove card from vault": "Karte aus dem Vault entfernen"
   };
 
   const germanPatterns = {
+    "Custom value: {0}{1}": "Eigener Wert: {0}{1}",
+    "price lookup failed with {0}": "Preisabfrage mit Status {0} fehlgeschlagen",
     "precache failed: {0} ({1})": "Vorab-Cache fehlgeschlagen: {0} ({1})",
     "Page {0}": "Seite {0}",
     "Edit {0}": "{0} bearbeiten",

@@ -70,15 +70,25 @@ impl Provider for DuelMastersProvider {
                     card_meta["printings"] = serde_json::Value::Array(printings.iter().map(|p| pick(*p, PRINTING)).collect());
                 }
                 for (idx, printing) in printings.into_iter().enumerate() {
-                    let set = printing.s("set");
+                    let mut set = printing.s("set");
+                    if set.trim().is_empty() {
+                        set = "Duel Masters".into();
+                    }
                     let code = set_code(&set);
                     let mut num = printing.s("id").trim().to_string();
                     if num.is_empty() {
                         num = (idx + 1).to_string();
                     }
-                    let mut sid = format!("{code}-{num}");
+                    let base_sid = format!("{code}-{num}");
+                    let mut sid = base_sid.clone();
                     if seen.contains(&sid) {
-                        sid = format!("{code}-{num}-{idx}");
+                        // Start from the legacy idx-based suffix so unchanged feeds keep existing card IDs.
+                        sid = format!("{base_sid}-{idx}");
+                        let mut suffix = 1usize;
+                        while seen.contains(&sid) {
+                            sid = format!("{base_sid}-{suffix}");
+                            suffix += 1;
+                        }
                     }
                     seen.insert(sid.clone());
                     let mut rarity = printing.s("rarity").trim().to_string();
@@ -132,5 +142,24 @@ mod tests {
         let (records, result) = fetch_records(&p).await;
         assert_eq!((records[0].collector_number.as_str(), records[0].set_code.as_str(), records[0].rarity.as_str()), ("16/55", "DM-09", "Rare"));
         assert_golden("TestDuelMastersProvider", &p, &records, &result, &base);
+    }
+
+    #[tokio::test]
+    async fn duplicate_ids_preserve_legacy_idx_suffix() {
+        let base = serve(|_| {
+            Resp::ok(
+                r#"{"cards":[
+                    {"name":"A","printings":[{"set":"DM-01","id":"1"}]},
+                    {"name":"B","printings":[{"set":"DM-01","id":"1"}]},
+                    {"name":"C","printings":[{"set":"DM-01","id":"2"},{"set":"DM-01","id":"1"}]},
+                    {"name":"D","printings":[{"set":"DM-01","id":"1"}]}
+                ]}"#,
+            )
+        })
+        .await;
+        let p = DuelMastersProvider { http: test_http(), base_url: base };
+        let (records, _) = fetch_records(&p).await;
+        let ids: Vec<&str> = records.iter().map(|r| r.source_card_id.as_str()).collect();
+        assert_eq!(ids, vec!["DM-01-1", "DM-01-1-0", "DM-01-2", "DM-01-1-1", "DM-01-1-2"]);
     }
 }

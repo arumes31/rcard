@@ -135,7 +135,7 @@ fn mobile_optimization_local_icons_render_as_glyphs() {
             .eval(
                 r#"(() => {
 		const failures = [];
-		const icons = ['home', 'favorite', 'center_focus_strong', 'style', 'more_horiz', 'warning', 'search', 'check_circle', 'error', 'upload_file', 'flashlight_on', 'flashlight_off'];
+		const icons = ['home', 'favorite', 'center_focus_strong', 'style', 'more_horiz', 'warning', 'search', 'check_circle', 'error', 'photo_library', 'shield_lock', 'download', 'flashlight_on', 'flashlight_off'];
 		for (const name of icons) {
 			const icon = document.createElement('span'); icon.className = 'material-symbols-outlined'; icon.textContent = name;
 			icon.style.cssText = 'position:absolute;visibility:hidden;display:inline-block;font-size:24px;line-height:1;white-space:nowrap';

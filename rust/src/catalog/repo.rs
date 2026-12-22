@@ -307,7 +307,7 @@ impl PostgresRepository {
 		 SET cursor = $2,
 		     etag = CASE WHEN $9 OR $7 THEN $3 ELSE NULL END,
 		     last_modified = CASE WHEN $9 OR $7 THEN $4 ELSE NULL END,
-		     upstream_version = $5,
+		     upstream_version = CASE WHEN $7 THEN COALESCE(NULLIF($5, ''), upstream_version) ELSE $5 END,
 		     last_success_at = NOW(),
 		     last_full_sync_at = CASE
 		         WHEN $6 = 'full' AND NOT $7 AND $9 THEN NOW()
@@ -391,6 +391,7 @@ impl PostgresRepository {
 
     // ---- images ----
 
+    #[allow(dead_code)] // used by bin/catalog
     pub async fn lease_image_jobs_for_card(&self, ctx: &Ctx, owner: &str, card_id: &str, limit: i64, lease: Duration) -> Result<Vec<ImageJob>> {
         let card_id = card_id.trim();
         if card_id.is_empty() {
@@ -509,6 +510,24 @@ impl PostgresRepository {
 
     async fn mark_ready_impl(&self, ctx: &Ctx, ready: &ReadyImage) -> Result<()> {
         validate_ready_image(ready)?;
+        let mut attempt = 0;
+        loop {
+            match self.mark_ready_once(ctx, ready).await {
+                Ok(()) => return Ok(()),
+                Err(e) if !e.is(Kind::LockConflict) || attempt == CATALOG_UPSERT_ATTEMPTS => return Err(e),
+                Err(e) => {
+                    crate::log::warn(
+                        "Catalog: retrying mark_ready after a lock conflict",
+                        &[("image_id", &ready.image_id.to_string()), ("attempt", &(attempt + 1).to_string()), ("error", &e.msg)],
+                    );
+                    ctx.sleep(CATALOG_UPSERT_BACKOFF * (attempt as u32 + 1)).await?;
+                }
+            }
+            attempt += 1;
+        }
+    }
+
+    async fn mark_ready_once(&self, ctx: &Ctx, ready: &ReadyImage) -> Result<()> {
         let mut tx = self.begin(ctx, "ready image transaction").await?;
         let out = async {
             let card_id = lock_image_lease(ctx, &mut tx, ready.image_id, &ready.lease_owner).await?;
@@ -821,67 +840,83 @@ async fn upsert_images(ctx: &Ctx, tx: &mut Tx, card_id: &str, images: &[ImageRec
         let row = ctx
             .run(
                 sqlx::query(
-                    "INSERT INTO card_images (
-			     card_id, source_image_id, kind, remote_url, status,
-			     first_seen_at, last_seen_at
-			 ) VALUES ($1, $2, $3, $4, 'pending', NOW(), NOW())
-			 ON CONFLICT (card_id, source_image_id) DO UPDATE SET
-			     kind = EXCLUDED.kind,
-			     remote_url = EXCLUDED.remote_url,
-			     local_path = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.local_path
-			     END,
-			     content_sha256 = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.content_sha256
-			     END,
-			     remote_etag = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.remote_etag
-			     END,
-			     remote_last_modified = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.remote_last_modified
-			     END,
-			     mime_type = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.mime_type
-			     END,
-			     width = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.width
-			     END,
-			     height = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.height
-			     END,
-			     byte_size = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.byte_size
-			     END,
-			     status = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN 'pending'
-			         ELSE card_images.status
-			     END,
-			     attempts = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN 0
-			         ELSE card_images.attempts
-			     END,
-			     next_attempt_at = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.next_attempt_at
-			     END,
-			     last_error = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.last_error
-			     END,
-			     downloaded_at = CASE
-			         WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
-			         ELSE card_images.downloaded_at
-			     END,
-			     last_seen_at = NOW()
-			 RETURNING id, (xmax = 0), (status = 'pending' AND content_sha256 IS NULL)",
+                    "WITH old AS (
+			     SELECT remote_url FROM card_images
+			     WHERE card_id = $1 AND source_image_id = $2
+			 ), up AS (
+			     INSERT INTO card_images (
+			         card_id, source_image_id, kind, remote_url, status,
+			         first_seen_at, last_seen_at
+			     ) VALUES ($1, $2, $3, $4, 'pending', NOW(), NOW())
+			     ON CONFLICT (card_id, source_image_id) DO UPDATE SET
+			         kind = EXCLUDED.kind,
+			         remote_url = EXCLUDED.remote_url,
+			         local_path = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.local_path
+			         END,
+			         content_sha256 = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.content_sha256
+			         END,
+			         remote_etag = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.remote_etag
+			         END,
+			         remote_last_modified = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.remote_last_modified
+			         END,
+			         mime_type = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.mime_type
+			         END,
+			         width = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.width
+			         END,
+			         height = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.height
+			         END,
+			         byte_size = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.byte_size
+			         END,
+			         status = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN 'pending'
+			             ELSE card_images.status
+			         END,
+			         attempts = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN 0
+			             ELSE card_images.attempts
+			         END,
+			         next_attempt_at = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.next_attempt_at
+			         END,
+			         lease_owner = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.lease_owner
+			         END,
+			         lease_until = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.lease_until
+			         END,
+			         last_error = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.last_error
+			         END,
+			         downloaded_at = CASE
+			             WHEN card_images.remote_url IS DISTINCT FROM EXCLUDED.remote_url THEN NULL
+			             ELSE card_images.downloaded_at
+			         END,
+			         last_seen_at = NOW()
+			     RETURNING id, (xmax = 0) AS inserted, remote_url
+			 )
+			 SELECT up.id, up.inserted,
+			        COALESCE((SELECT old.remote_url IS DISTINCT FROM up.remote_url FROM old), FALSE) AS url_changed
+			 FROM up",
                 )
                 .bind(card_id)
                 .bind(&image.source_image_id)
@@ -891,13 +926,29 @@ async fn upsert_images(ctx: &Ctx, tx: &mut Tx, card_id: &str, images: &[ImageRec
             )
             .await?
             .map_err(|e| db_err(&format!("catalog: upserting image {}", q(&image.source_image_id)), e))?;
-        let (image_id, inserted, reset): (i64, bool, bool) = (row.get(0), row.get(1), row.get(2));
+        let (image_id, inserted, url_changed): (i64, bool, bool) = (row.get(0), row.get(1), row.get(2));
         ids.insert(image.source_image_id.clone(), image_id);
-        // Only an existing image without content (URL changed) can hold stale fingerprints.
-        if !inserted && reset {
+        // Only an image whose URL actually changed can hold stale fingerprints.
+        if !inserted && url_changed {
             ctx.run(sqlx::query("DELETE FROM card_fingerprints WHERE image_id = $1").bind(image_id).execute(&mut **tx))
                 .await?
                 .map_err(|e| db_err(&format!("catalog: clearing stale fingerprints for image {}", q(&image.source_image_id)), e))?;
+            ctx.run(
+                sqlx::query(
+                    "UPDATE cards SET phash = NULL
+                     WHERE id = $1
+                       AND NOT EXISTS (
+                           SELECT 1 FROM card_images ci
+                           JOIN card_fingerprints cf ON cf.image_id = ci.id
+                           WHERE ci.card_id = $1 AND ci.id <> $2 AND ci.status = 'ready'
+                       )",
+                )
+                .bind(card_id)
+                .bind(image_id)
+                .execute(&mut **tx),
+            )
+            .await?
+            .map_err(|e| db_err(&format!("catalog: clearing stale card fingerprint for image {}", q(&image.source_image_id)), e))?;
         }
         if inserted {
             counts.images_inserted += 1;

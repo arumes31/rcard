@@ -27,6 +27,30 @@ jobs:
           - lorcanajson
           - weiss_official
           - ygoprodeck
+          - swudb
+          - fabcube
+          - digimoncardio
+          - gatcg
+          - altered
+          - sorcery
+          - dbs_official
+          - dbs_fusion_world_official
+          - unionarena_official
+          - gundam_official
+          - battlespirits_official
+          - wowtcg
+          - fftcg
+          - shadowverse_evolve
+          - godzilla
+          - universus
+          - cardfight_vanguard
+          - hololive
+          - duel_masters
+          - cookierun_braverse
+          - force_of_will
+          - wixoss
+          - alpha_clash
+          - riftbound
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

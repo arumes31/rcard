@@ -48,6 +48,7 @@ impl Emit {
     }
 
     /// A sink that collects every record (tests and callers that need the records).
+    #[cfg(test)]
     pub fn collector() -> (Emit, mpsc::Receiver<CardRecord>) {
         let (tx, rx) = mpsc::channel(1 << 16);
         (Emit { tx, failure: Arc::new(Mutex::new(None)) }, rx)
@@ -142,11 +143,12 @@ impl<'r> Syncer<'r> {
         let (tx, mut rx) = mpsc::channel::<CardRecord>(1);
         let failure = Arc::new(Mutex::new(None::<Error>));
         let emit = Emit { tx, failure: failure.clone() };
+        let fetch_ctx = ctx.with_cancel();
         let req = request.clone();
 
-        let fetch = async move {
+        let fetch = async {
             let emit = emit;
-            AssertUnwindSafe(provider.fetch(ctx, req, &emit)).catch_unwind().await
+            AssertUnwindSafe(provider.fetch(&fetch_ctx, req, &emit)).catch_unwind().await
         };
         let consume = async {
             let mut records: Vec<CardRecord> = Vec::with_capacity(batch_size);
@@ -155,6 +157,7 @@ impl<'r> Syncer<'r> {
                 if let Err(e) = record.validate() {
                     let e = e.wrap(format!("catalog: source {} emitted invalid record {}", q(source_id), emitted + 1));
                     *failure.lock().unwrap() = Some(e.clone());
+                    fetch_ctx.cancel(Some(e.clone()));
                     return Err(e);
                 }
                 emitted += 1;
@@ -165,6 +168,7 @@ impl<'r> Syncer<'r> {
                         Ok(c) => changes.add(c),
                         Err(e) => {
                             *failure.lock().unwrap() = Some(e.clone());
+                            fetch_ctx.cancel(Some(e.clone()));
                             return Err(e);
                         }
                     }
@@ -179,7 +183,12 @@ impl<'r> Syncer<'r> {
                 let detail = panic_message(&payload);
                 return Err(Failure::Panic(payload, format!("catalog: source {} panicked: {detail}", q(source_id))));
             }
-            Ok(Err(e)) => return Err(Failure::Error(e)),
+            Ok(Err(e)) => {
+                if let Some(ce) = failure.lock().unwrap().take() {
+                    return Err(Failure::Error(ce));
+                }
+                return Err(Failure::Error(e));
+            }
             Ok(Ok(f)) => f,
         };
         let (records, emitted) = consumed.map_err(Failure::Error)?;
@@ -405,6 +414,33 @@ mod tests {
         let s = Syncer::new(&repo, 0);
         let out = AssertUnwindSafe(s.sync(&Ctx::background(), &PanicProvider, SyncMode::Full, FetchRequest::default())).catch_unwind().await;
         assert!(out.is_err());
+        assert_eq!(state(&repo), (true, false));
+    }
+
+    struct CancelAwareInvalidProvider;
+    impl Provider for CancelAwareInvalidProvider {
+        fn id(&self) -> String {
+            "source".into()
+        }
+        fn game(&self) -> Game {
+            Game::Pokemon
+        }
+        fn fetch<'a>(&'a self, ctx: &'a Ctx, _: FetchRequest, emit: &'a Emit) -> BoxFut<'a, Result<FetchResult>> {
+            Box::pin(async move {
+                let _ = emit.emit(CardRecord { source_card_id: "bad".into(), ..Default::default() }).await;
+                ctx.done().await;
+                Err(Error::bare(Kind::Canceled))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn consumer_error_wins_over_provider_cancellation() {
+        let repo = TestRepo::default();
+        let s = Syncer::new(&repo, 0);
+        let err = s.sync(&Ctx::background(), &CancelAwareInvalidProvider, SyncMode::Full, FetchRequest::default()).await.unwrap_err();
+        assert!(!err.is(Kind::Canceled), "{err}");
+        assert!(err.msg.contains("invalid record 1"), "{err}");
         assert_eq!(state(&repo), (true, false));
     }
 }

@@ -41,7 +41,8 @@ struct MastersCard {
 }
 
 fn masters_cards(doc: &Html) -> Vec<MastersCard> {
-    doc.select(&sel("dl.cardListCol"))
+    static CARD_LIST: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("dl.cardListCol"));
+    doc.select(&CARD_LIST)
         .map(|card| MastersCard {
             number: first_text(card, "dt.cardNumber"),
             name: first_text(card, "dd.cardName"),
@@ -152,7 +153,8 @@ pub(super) struct CardItem {
 }
 
 pub(super) fn card_items(doc: &Html) -> Vec<CardItem> {
-    doc.select(&sel("li.cardItem"))
+    static CARD_ITEM: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("li.cardItem"));
+    doc.select(&CARD_ITEM)
         .map(|card| {
             let mut image_path = first_attr(card, "img", "data-src");
             if image_path.is_empty() {

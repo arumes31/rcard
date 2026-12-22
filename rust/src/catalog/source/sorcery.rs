@@ -75,8 +75,9 @@ impl Provider for SorceryProvider {
             }
             let cards = J(&raw).items();
             // shortcut: Go's typed Unmarshal also rejects type mismatches here; the Value view only checks the shape.
-            let official = cards.first().is_some_and(|c| !c.get("engine").s("rarity").is_empty() || !c.arr("printings").is_empty())
-                && cards.first().is_some_and(|c| c.arr("printings").first().is_none_or(|p| p.get("id").0.is_string() || p.get("id").is_null()));
+            let official = cards.iter().any(|c| !c.get("engine").is_null())
+                || (cards.first().is_some_and(|c| !c.arr("printings").is_empty())
+                    && cards.first().is_some_and(|c| c.arr("printings").first().is_none_or(|p| p.get("id").0.is_string() || p.get("id").is_null())));
             if official {
                 for card in cards {
                     let name = card.s("name");

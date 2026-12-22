@@ -39,7 +39,8 @@
         matches(el) {
             const q = this.query.trim().toLowerCase();
             const matchesQuery = !q || (el.dataset.cardName + ' ' + el.dataset.cardSet).toLowerCase().includes(q);
-            const matchesCond = this.condition === 'all' || el.dataset.condition === this.condition;
+            const normCond = c => c === 'Near Mint' ? 'NM' : c;
+            const matchesCond = this.condition === 'all' || normCond(el.dataset.condition) === normCond(this.condition);
             return matchesQuery && matchesCond;
         }
     }">
@@ -47,7 +48,7 @@
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div><h2 data-i18n id="main-vault-title" class="section-title">Main vault</h2></div>
             <div class="flex flex-wrap items-center gap-2">
-                <a data-i18n href="/portfolio/export" download class="btn-secondary flex items-center gap-1.5 py-1.5 px-3 text-xs font-mono" title="Export vault as CSV" data-i18n-attrs="title">
+                <a data-i18n href="/portfolio/export" download class="btn-secondary flex items-center gap-1.5 py-1.5 px-3 text-xs font-mono">
                     <span class="material-symbols-outlined text-sm" aria-hidden="true">download</span>Export CSV
                 </a>
                 <button data-i18n class="btn-ghost text-red-400 hover:text-red-300 font-mono text-xs py-1.5 px-3" hx-get="/binders" hx-target="#main-content" hx-push-url="/?view=binders"
@@ -59,7 +60,7 @@
                 <span class="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-zinc-500" aria-hidden="true">search</span>
                 <input type="text" x-model="query" placeholder="Filter cards by name or set..." data-i18n-attrs="placeholder"
                     class="w-full max-w-full rounded-xl border border-red-500/20 bg-black/60 py-2 pl-9 pr-10 text-xs text-zinc-100 placeholder-zinc-500 backdrop-blur focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500 font-mono">
-                <button type="button" x-show="query" x-cloak @click="query = ''" class="material-symbols-outlined absolute right-0 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-sm text-zinc-400 hover:text-zinc-200" aria-label="Clear filter" data-i18n-attrs="aria-label">close</button>
+                <button type="button" x-show="query" x-cloak @click="query = ''" class="material-symbols-outlined absolute right-0 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-sm text-zinc-400 hover:text-zinc-200" aria-label="Clear filter" title="Clear filter" data-i18n-attrs="aria-label title">close</button>
             </div>
             <select x-model="condition" class="w-full max-w-full sm:w-auto rounded-xl border border-red-500/20 bg-black/60 px-3 py-2 text-xs text-zinc-300 backdrop-blur focus:border-red-500 focus:outline-none font-mono">
                 <option value="all" data-i18n>All conditions</option>
@@ -75,7 +76,7 @@
         {{ if .Portfolio }}
         <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {{ range .Portfolio }}
-            <article data-collection-item data-portfolio-item data-id="{{ .ID }}" data-binder-id="{{ .BinderID }}" data-card-name="{{ .Card.Name }}" data-card-set="{{ .Card.Set }}" data-condition="{{ .Condition }}" x-show="matches($el)" class="card portfolio-card group min-w-0 overflow-hidden p-2.5 transition hover:border-red-500/50 hover:shadow-[0_0_16px_rgba(239,68,68,0.2)]">
+            <article data-collection-item data-portfolio-item data-id="{{ .ID }}" data-binder-id="{{ .BinderID }}" data-card-name="{{ .Card.Name }}" data-card-set="{{ .Card.Set }}" data-condition="{{ .Condition }}" x-show="matches($el)" class="card portfolio-card group min-w-0 p-2.5 transition hover:border-red-500/50 hover:shadow-[0_0_16px_rgba(239,68,68,0.2)]">
                 <a href="/portfolio/{{ .ID }}" hx-get="/portfolio/{{ .ID }}" hx-target="#main-content" hx-push-url="/portfolio/{{ .ID }}"
                     class="relative block aspect-[3/4] overflow-hidden rounded-xl bg-[#0a0a0c] border border-red-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
                     {{ if .PhotoURL }}
@@ -89,8 +90,8 @@
                     <p class="truncate text-xs font-bold uppercase tracking-[0.12em] text-red-400 font-mono">{{ .Card.Set }}</p>
                     <div class="mt-0.5 flex min-w-0 items-start justify-between gap-1">
                         <h3 class="min-w-0 break-words text-sm font-bold text-zinc-100"><a href="/portfolio/{{ .ID }}" hx-get="/portfolio/{{ .ID }}" hx-target="#main-content" hx-push-url="/portfolio/{{ .ID }}" class="hover:text-red-400">{{ .Card.Name }}</a></h3>
-                        <button data-i18n-attrs="aria-label" type="button" class="material-symbols-outlined -mr-2 -mt-2 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-xl text-zinc-500 dark:text-zinc-400 hover:bg-red-950/50 hover:text-red-400"
-                            aria-label="Edit {{ .Card.Name }}" data-id="{{ .ID }}" data-notes="{{ .Notes }}"
+                        <button data-i18n-attrs="aria-label title" type="button" class="material-symbols-outlined -mr-2 -mt-2 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-xl text-zinc-500 dark:text-zinc-400 hover:bg-red-950/50 hover:text-red-400"
+                            aria-label="Edit {{ .Card.Name }}" title="Edit {{ .Card.Name }}" data-id="{{ .ID }}" data-notes="{{ .Notes }}"
                             data-price="{{ if .CustomPrice }}{{ printf "%.2f" .GetCustomPrice }}{{ end }}" data-grade="{{ .Grade }}"
                             data-public="{{ .IsPublic }}" data-binder-id="{{ .BinderID }}" onclick="openEditModalFromButton(this)">more_horiz</button>
                     </div>

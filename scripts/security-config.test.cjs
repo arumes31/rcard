@@ -8,11 +8,11 @@ const test = require('node:test');
 const projectRoot = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePath), 'utf8');
 
-test('rolling counters render configurable labels as text', () => {
+test('haptics use delegated document listener and no dead rolling counter remains', () => {
   const vault = read('static/js/vault.js');
 
-  assert.match(vault, /obj\.textContent = prefix \+ value\.toLocaleString\(\) \+ suffix;/);
-  assert.doesNotMatch(vault, /obj\.innerHTML = prefix/);
+  assert.doesNotMatch(vault, /initRollingNumbers|animateValue|obj\.innerHTML/);
+  assert.match(vault, /document\.addEventListener\('click'/);
 });
 
 test('automated workflows declare least-privilege repository access', () => {

@@ -181,8 +181,9 @@ struct OpCard {
 }
 
 fn parse_cards(html: &str) -> Vec<OpCard> {
+    static MODAL: std::sync::LazyLock<Selector> = std::sync::LazyLock::new(|| sel("dl.modalCol[id]"));
     let doc = Html::parse_document(html);
-    doc.select(&sel("dl.modalCol[id]"))
+    doc.select(&MODAL)
         .map(|card| OpCard {
             visual_id: attr(card, "id").trim().to_string(),
             collector_number: nth_text(card, ".infoCol span", 0),
@@ -224,12 +225,18 @@ impl Provider for OnePieceOfficialProvider {
                     if card.visual_id.is_empty() || !seen.insert(card.visual_id.clone()) {
                         continue;
                     }
+                    let name = if card.name.trim().is_empty() {
+                        if card.collector_number.is_empty() { card.visual_id.clone() } else { card.collector_number.clone() }
+                    } else {
+                        card.name
+                    };
+                    let set_name = if item.name.trim().is_empty() { item.code.clone() } else { item.name.clone() };
                     let image_url = resolve(&series_url, &card.image_path);
                     let record = bandai_record(
                         &card.visual_id,
-                        &card.name,
+                        &name,
                         &item.code,
-                        &item.name,
+                        &set_name,
                         &card.collector_number,
                         &card.rarity,
                         "",

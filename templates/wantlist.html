@@ -125,7 +125,7 @@
             @click.away="showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus())">
             <div class="flex justify-between items-center">
                 <h3 data-i18n id="add-grail-title" class="font-display text-xl font-bold text-zinc-100">Add a grail</h3>
-                <button data-i18n-attrs="aria-label" type="button" aria-label="Close add grail dialog" @click="showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus())"
+                <button data-i18n-attrs="aria-label title" type="button" aria-label="Close add grail dialog" title="Close add grail dialog" @click="showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus())"
                     class="btn-ghost min-h-11 px-2 -mr-2">
                     <span class="material-symbols-outlined">close</span>
                 </button>

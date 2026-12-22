@@ -3,7 +3,7 @@
 @source "../../templates";
 @source "../../static/js";
 
-@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *, [data-theme=light], [data-theme=light] *));
 
 @theme {
   --font-sans: 'Courier New', Courier, ui-monospace, monospace;

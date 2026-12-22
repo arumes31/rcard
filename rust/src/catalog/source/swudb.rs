@@ -92,7 +92,7 @@ impl SwudbProvider {
             }
             let set_id = set.s("setId");
             let full_name = set.s("fullName");
-            let endpoint = format!("{base}/cards/{set_id}");
+            let endpoint = format!("{base}/cards/{}", path_escape(&set_id));
             let response = match get_json(ctx, &self.http, &endpoint, &FetchRequest::default()).await {
                 Ok((v, _)) => v,
                 Err(e) => {
@@ -109,6 +109,7 @@ impl SwudbProvider {
                 if name.is_empty() || number.is_empty() {
                     continue;
                 }
+                let set_name = if full_name.trim().is_empty() { if card_set.is_empty() { set_id.clone() } else { card_set.clone() } } else { full_name.clone() };
                 let cid = card.s("cid");
                 let source_card_id = if cid.is_empty() { format!("{card_set}-{number}") } else { cid };
                 let front = card.s("FrontArt");
@@ -117,7 +118,7 @@ impl SwudbProvider {
                     source_card_id: source_card_id.clone(),
                     name,
                     set_code: card_set.clone(),
-                    set_name: full_name.clone(),
+                    set_name: set_name.clone(),
                     collector_number: number.clone(),
                     rarity: card.s("Rarity"),
                     language: "en".into(),
@@ -135,7 +136,7 @@ impl SwudbProvider {
                 record.printings = vec![PrintingRecord {
                     source_printing_id: source_card_id,
                     set_code: card_set,
-                    set_name: full_name.clone(),
+                    set_name,
                     collector_number: number,
                     rarity: record.rarity.clone(),
                     language: "en".into(),
