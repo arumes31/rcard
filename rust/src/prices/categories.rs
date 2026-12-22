@@ -57,6 +57,7 @@ pub const TCGPLAYER_LANGUAGE_CATEGORIES: &[(&str, &[&str], i64)] = &[("pokemon",
 
 /// PriceCategory.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(dead_code)] // used by bin/pricegaps
 pub struct PriceCategory {
     pub game: String,
     pub languages: Vec<String>,
@@ -64,6 +65,7 @@ pub struct PriceCategory {
 }
 
 /// PriceCategories: every category, sorted by game, languages, category.
+#[allow(dead_code)] // used by bin/pricegaps
 pub fn price_categories() -> Vec<PriceCategory> {
     let mut out: Vec<PriceCategory> = TCGPLAYER_PRICE_CATEGORIES.iter().map(|(g, c)| PriceCategory { game: g.to_string(), languages: Vec::new(), category: *c }).collect();
     for (g, l, c) in TCGPLAYER_LANGUAGE_CATEGORIES {
@@ -74,10 +76,12 @@ pub fn price_categories() -> Vec<PriceCategory> {
 }
 
 /// HasMarketPriceSource.
-#[allow(dead_code)] // used by the card views once they are ported
 pub fn has_market_price_source(game: &str) -> bool {
     let n = game.trim().to_lowercase();
-    n == "magic" || n == "yugioh" || price_categories().iter().any(|c| c.game == n)
+    n == "magic"
+        || n == "yugioh"
+        || TCGPLAYER_PRICE_CATEGORIES.iter().any(|(g, _)| *g == n)
+        || TCGPLAYER_LANGUAGE_CATEGORIES.iter().any(|(g, _, _)| *g == n)
 }
 
 #[cfg(test)]

@@ -185,12 +185,18 @@ pub fn decode_config(data: &[u8]) -> Result<Header, String> {
     }
     let reader = image::ImageReader::with_format(std::io::Cursor::new(data), image::ImageFormat::from_extension(format).unwrap_or(image::ImageFormat::Jpeg));
     let (width, height) = reader.into_dimensions().map_err(|e| e.to_string())?;
-    let wide_model = format == "png" && png_info(data).is_some_and(|(ct, d, _)| d == 16 && matches!(ct, 2 | 4 | 6));
+    let wide_model = (format == "png" && png_info(data).is_some_and(|(ct, d, _)| d == 16 || ct == 3))
+        || (format == "webp" && !data.windows(4).take(4096).any(|w| w == b"VP8L") && data.windows(4).take(4096).any(|w| w == b"ALPH"));
     Ok(Header { format, width, height, wide_model })
 }
 
-/// image.Decode into the Go image type of the format's Go decoder.
+/// image.Decode into the Go image type of the format's Go decoder (256 MiB alloc cap).
 pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
+    decode_with_limit(data, format, 256 << 20)
+}
+
+/// image.Decode with an explicit decoder memory limit.
+pub fn decode_with_limit(data: &[u8], format: &str, max_alloc: u64) -> Result<Img, String> {
     let fmt = match format {
         "jpeg" => image::ImageFormat::Jpeg,
         "png" => image::ImageFormat::Png,
@@ -198,7 +204,11 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
         _ => return Err("image: unknown format".into()),
     };
     let mut reader = image::ImageReader::with_format(std::io::Cursor::new(data), fmt);
-    reader.no_limits();
+    let mut limits = image::Limits::default();
+    limits.max_image_width = None;
+    limits.max_image_height = None;
+    limits.max_alloc = Some(max_alloc);
+    reader.limits(limits);
     let dynimg = reader.decode().map_err(|e| e.to_string())?;
     let (w, h) = (dynimg.width() as usize, dynimg.height() as usize);
     let ycc = |rgb: &[u8]| -> Px {
@@ -209,8 +219,8 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
         }
         Px::Ycc(out)
     };
-    let nrgba64 = |img: &image::DynamicImage| -> Px {
-        let raw = img.to_rgba16().into_raw();
+    let nrgba64 = |img: image::DynamicImage| -> Px {
+        let raw = img.into_rgba16().into_raw();
         let mut out = Vec::with_capacity(raw.len());
         for p in raw.as_chunks::<4>().0 {
             let a = p[3] as u32;
@@ -222,41 +232,58 @@ pub fn decode(data: &[u8], format: &str) -> Result<Img, String> {
         "png" => {
             let (ct, depth, trns) = png_info(data).ok_or("png: invalid format")?;
             match (ct, depth == 16, trns) {
-                (0, false, false) => Px::Gray(dynimg.to_luma8().into_raw()),
-                (0, true, false) => Px::Wide(dynimg.to_luma16().into_raw().into_iter().flat_map(|y| [y, y, y, 0xffff]).collect()),
-                (2, false, false) => Px::Rgba(dynimg.to_rgba8().into_raw()),
-                (2, true, false) => Px::Wide(dynimg.to_rgb16().into_raw().as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 0xffff]).collect()),
-                (3, _, _) => {
-                    let raw = dynimg.to_rgba8().into_raw();
-                    Px::Wide(raw.as_chunks::<4>().0.iter().flat_map(|p| nrgba_rgba(p[0], p[1], p[2], p[3]).map(|v| v as u16)).collect())
+                (0, false, false) => Px::Gray(dynimg.into_luma8().into_raw()),
+                (0, true, false) => {
+                    let raw = dynimg.into_luma16().into_raw();
+                    let mut out = Vec::with_capacity(raw.len() * 4);
+                    for y in raw {
+                        out.extend_from_slice(&[y, y, y, 0xffff]);
+                    }
+                    Px::Wide(out)
                 }
-                (_, true, _) => nrgba64(&dynimg),
-                _ => Px::Nrgba(dynimg.to_rgba8().into_raw()),
+                (2, false, false) => Px::Rgba(dynimg.into_rgba8().into_raw()),
+                (2, true, false) => {
+                    let raw = dynimg.into_rgb16().into_raw();
+                    let mut out = Vec::with_capacity((raw.len() / 3) * 4);
+                    for p in raw.as_chunks::<3>().0 {
+                        out.extend_from_slice(&[p[0], p[1], p[2], 0xffff]);
+                    }
+                    Px::Wide(out)
+                }
+                (3, _, _) => {
+                    let raw = dynimg.into_rgba8().into_raw();
+                    let mut out = Vec::with_capacity(raw.len());
+                    for p in raw.as_chunks::<4>().0 {
+                        let c = nrgba_rgba(p[0], p[1], p[2], p[3]);
+                        out.extend_from_slice(&[c[0] as u16, c[1] as u16, c[2] as u16, c[3] as u16]);
+                    }
+                    Px::Wide(out)
+                }
+                (_, true, _) => nrgba64(dynimg),
+                _ => Px::Nrgba(dynimg.into_rgba8().into_raw()),
             }
         }
-        "jpeg" => match &dynimg {
-            image::DynamicImage::ImageLuma8(g) => Px::Gray(g.as_raw().clone()),
-            other => ycc(other.to_rgb8().as_raw()),
+        "jpeg" => match dynimg {
+            image::DynamicImage::ImageLuma8(g) => Px::Gray(g.into_raw()),
+            other => ycc(&other.into_rgb8().into_raw()),
         },
         _ => {
             // x/image/webp: VP8L -> NRGBA, lossy with ALPH -> NYCbCrA, lossy -> YCbCr.
             let has = |tag: &[u8]| data.windows(4).take(4096).any(|w| w == tag);
             if has(b"VP8L") {
-                Px::Nrgba(dynimg.to_rgba8().into_raw())
+                Px::Nrgba(dynimg.into_rgba8().into_raw())
             } else if has(b"ALPH") {
-                let raw = dynimg.to_rgba8().into_raw();
-                Px::Wide(
-                    raw.as_chunks::<4>().0.iter()
-                        .flat_map(|p| {
-                            let (y, cb, cr) = rgb_to_ycbcr(p[0], p[1], p[2]);
-                            let c = ycbcr_rgba(y, cb, cr);
-                            let a = p[3] as u32 * 0x101;
-                            [(c[0] * a / 0xffff) as u16, (c[1] * a / 0xffff) as u16, (c[2] * a / 0xffff) as u16, a as u16]
-                        })
-                        .collect(),
-                )
+                let raw = dynimg.into_rgba8().into_raw();
+                let mut out = Vec::with_capacity(raw.len());
+                for p in raw.as_chunks::<4>().0 {
+                    let (y, cb, cr) = rgb_to_ycbcr(p[0], p[1], p[2]);
+                    let c = ycbcr_rgba(y, cb, cr);
+                    let a = p[3] as u32 * 0x101;
+                    out.extend_from_slice(&[(c[0] * a / 0xffff) as u16, (c[1] * a / 0xffff) as u16, (c[2] * a / 0xffff) as u16, a as u16]);
+                }
+                Px::Wide(out)
             } else {
-                ycc(dynimg.to_rgb8().as_raw())
+                ycc(&dynimg.into_rgb8().into_raw())
             }
         }
     };
@@ -334,31 +361,37 @@ pub fn bild_lanczos(src: &Img, width: usize, height: usize) -> Img {
     }
     let pix = src.rgba_bytes();
     let (sw, sh) = (src.w, src.h);
-    // Horizontal.
+    // Horizontal (row-major traversal for cache locality; bit-identical per-pixel op order).
     let delta = sw as f64 / width as f64;
     let scale = delta.max(1.0);
     let radius = (scale * 3.0).ceil();
     let mut tmp = vec![0u8; width * sh * 4];
-    for x in 0..width {
-        let ix = (x as f64 + 0.5) * delta - 0.5;
-        let start = ((ix - radius + 0.5) as i64).max(0) as usize;
-        let end = ((ix + radius) as i64).min(sw as i64 - 1);
-        let weights: Vec<(usize, f64)> = (start as i64..=end).map(|kx| (kx as usize, lanczos((kx as f64 - ix) / scale))).collect();
-        for y in 0..sh {
+    let h_weights: Vec<Vec<(usize, f64)>> = (0..width)
+        .map(|x| {
+            let ix = (x as f64 + 0.5) * delta - 0.5;
+            let start = ((ix - radius + 0.5) as i64).max(0) as usize;
+            let end = ((ix + radius) as i64).min(sw as i64 - 1);
+            (start as i64..=end).map(|kx| (kx as usize, lanczos((kx as f64 - ix) / scale))).collect()
+        })
+        .collect();
+    for y in 0..sh {
+        let srow = &pix[y * sw * 4..(y + 1) * sw * 4];
+        let drow = &mut tmp[y * width * 4..(y + 1) * width * 4];
+        for (x, weights) in h_weights.iter().enumerate() {
             let (mut r, mut g, mut b, mut a, mut sum) = (0.0, 0.0, 0.0, 0.0, 0.0);
-            for &(kx, f) in &weights {
-                let p = y * sw * 4 + kx * 4;
-                r += pix[p] as f64 * f;
-                g += pix[p + 1] as f64 * f;
-                b += pix[p + 2] as f64 * f;
-                a += pix[p + 3] as f64 * f;
+            for &(kx, f) in weights {
+                let p = kx * 4;
+                r += srow[p] as f64 * f;
+                g += srow[p + 1] as f64 * f;
+                b += srow[p + 2] as f64 * f;
+                a += srow[p + 3] as f64 * f;
                 sum += f;
             }
-            let d = y * width * 4 + x * 4;
-            tmp[d] = clamp_round(r / sum + 0.5);
-            tmp[d + 1] = clamp_round(g / sum + 0.5);
-            tmp[d + 2] = clamp_round(b / sum + 0.5);
-            tmp[d + 3] = clamp_round(a / sum + 0.5);
+            let d = x * 4;
+            drow[d] = clamp_round(r / sum + 0.5);
+            drow[d + 1] = clamp_round(g / sum + 0.5);
+            drow[d + 2] = clamp_round(b / sum + 0.5);
+            drow[d + 3] = clamp_round(a / sum + 0.5);
         }
     }
     // Vertical.
@@ -428,23 +461,23 @@ fn pass8(input: &[u8], in_w: usize, in_h: usize, ch: usize, premul: bool, out_w:
     for x in 0..in_h {
         let row = &input[x * in_w * ch..];
         for y in 0..out_w {
-            let mut acc = [0i32; 4];
-            let mut sum = 0i32;
+            let mut acc = [0i64; 4];
+            let mut sum = 0i64;
             for i in 0..len {
-                let c = coeffs[y * len + i];
+                let c = coeffs[y * len + i] as i64;
                 if c == 0 {
                     continue;
                 }
                 let xi = (start[y] + i as i64).clamp(0, max_x.max(0)) as usize * ch;
                 if premul {
-                    let a = row[xi + 3] as i32;
-                    acc[0] += c * (row[xi] as i32 * a / 0xff);
-                    acc[1] += c * (row[xi + 1] as i32 * a / 0xff);
-                    acc[2] += c * (row[xi + 2] as i32 * a / 0xff);
+                    let a = row[xi + 3] as i64;
+                    acc[0] += c * (row[xi] as i64 * a / 0xff);
+                    acc[1] += c * (row[xi + 1] as i64 * a / 0xff);
+                    acc[2] += c * (row[xi + 2] as i64 * a / 0xff);
                     acc[3] += c * a;
                 } else {
                     for k in 0..ch {
-                        acc[k] += c * row[xi + k] as i32;
+                        acc[k] += c * row[xi + k] as i64;
                     }
                 }
                 sum += c;
@@ -488,6 +521,9 @@ fn pass16(input: &[u16], in_w: usize, in_h: usize, out_w: usize, scale: f64) -> 
 }
 
 pub fn nfnt_bilinear(img: &Img, width: usize, height: usize) -> Img {
+    if width == 0 || height == 0 {
+        return Img::new_rgba(0, 0);
+    }
     if (width == img.w && height == img.h) || img.w == 0 || img.h == 0 {
         return img.clone();
     }

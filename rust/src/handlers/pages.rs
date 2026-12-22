@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 //! Index (the app shell).
-use super::{query_get, render};
-use crate::{app::App, auth, gotmpl::V, web::http_error};
+use super::{query_get, render, user_id};
+use crate::{app::App, gotmpl::V, web::http_error};
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -46,9 +46,8 @@ pub fn requested_page(parts: &axum::http::request::Parts) -> i64 {
 
 pub async fn index(State(app): State<App>, req: Request) -> Response {
     let (parts, _) = req.into_parts();
-    let uid = match auth::read_session(&app, &parts.headers) {
-        Ok(Some(s)) if !s.user_id.is_empty() => s.user_id,
-        _ => return super::redirect(&parts.method, "/auth", StatusCode::SEE_OTHER),
+    let Some(uid) = user_id(&parts).filter(|u| !u.is_empty()) else {
+        return super::redirect(&parts.method, "/auth", StatusCode::SEE_OTHER);
     };
     let Some(db) = &app.db else { return http_error(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error") };
     let currency: Option<String> = match sqlx::query_scalar("SELECT currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_one(db).await {

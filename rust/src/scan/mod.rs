@@ -25,7 +25,6 @@ pub mod claude;
 pub mod detect;
 pub mod fingerprint;
 pub mod goimg;
-pub mod metadata;
 pub mod prepare;
 pub mod scope;
 pub mod text;
@@ -34,33 +33,27 @@ use crate::log::{Level, log};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// slog's value formatting of a float64 (strconv 'g', shortest).
-pub fn go_float(f: f64) -> String {
-    // Shortest 'g' uses %e when the exponent is < -4 or >= 6.
-    if f == 0.0 || (1e-4..1e6).contains(&f.abs()) { format!("{f}") } else { go_exp(f) }
-}
-
-/// strconv.FormatFloat(f, 'e', -1, 64).
-fn go_exp(f: f64) -> String {
-    let s = format!("{f:e}");
-    let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
-    let (sign, digits) = match e.strip_prefix('-') {
-        Some(d) => ('-', d),
-        None => ('+', e),
-    };
-    format!("{m}e{sign}{digits:0>2}")
-}
+/// slog's value formatting of a float64 (shared with gotmpl::go_float).
+pub use crate::gotmpl::go_float;
 
 /// encoding/json's float64 encoding.
 pub fn go_json_float(f: f64) -> String {
+    if !f.is_finite() {
+        return "0".into();
+    }
     let a = f.abs();
     if a != 0.0 && !(1e-6..1e21).contains(&a) {
-        let s = go_exp(f);
-        // json cleans up e-09 to e-9.
-        if let Some(i) = s.find("e-0") {
-            return format!("{}e-{}", &s[..i], &s[i + 3..]);
+        let s = format!("{f:e}");
+        let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
+        let (sign, digits) = match e.strip_prefix('-') {
+            Some(d) => ('-', d),
+            None => ('+', e),
+        };
+        let exp = format!("{m}e{sign}{digits:0>2}");
+        if let Some(i) = exp.find("e-0") {
+            return format!("{}e-{}", &exp[..i], &exp[i + 3..]);
         }
-        return s;
+        return exp;
     }
     format!("{f}")
 }
@@ -104,17 +97,19 @@ impl ScanLog {
     pub fn stage(&self, stage: &str) -> Stage {
         let log = self.with("stage", stage);
         log.info("Scan stage started", &[]);
-        Stage { log, started: Instant::now() }
+        Stage { log, started: Instant::now(), finished: false }
     }
 }
 
 pub struct Stage {
     log: ScanLog,
     started: Instant,
+    finished: bool,
 }
 
 impl Stage {
-    pub fn finish(self, err: Option<&detect::DetectError>) {
+    pub fn finish(mut self, err: Option<&detect::DetectError>) {
+        self.finished = true;
         let outcome = match err {
             None => "complete",
             Some(detect::DetectError::Timeout) => "timeout",
@@ -124,8 +119,16 @@ impl Stage {
     }
 }
 
+impl Drop for Stage {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.log.info("Scan stage finished", &[("outcome", "cancelled"), ("duration_ms", &self.started.elapsed().as_millis().to_string())]);
+        }
+    }
+}
+
 /// The scan settings of internal/config (SCAN_*, CLAUDE_*).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Settings {
     pub phash_high_conf: i64,
     pub phash_potential: i64,
@@ -137,6 +140,23 @@ pub struct Settings {
     pub claude_base_url: String,
     pub claude_timeout_seconds: i64,
     pub claude_prompt_caching: bool,
+}
+
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Settings")
+            .field("phash_high_conf", &self.phash_high_conf)
+            .field("phash_potential", &self.phash_potential)
+            .field("max_concurrent", &self.max_concurrent)
+            .field("timeout_seconds", &self.timeout_seconds)
+            .field("claude_enabled", &self.claude_enabled)
+            .field("claude_api_key", &if self.claude_api_key.is_empty() { "" } else { "[REDACTED]" })
+            .field("claude_model", &self.claude_model)
+            .field("claude_base_url", &self.claude_base_url)
+            .field("claude_timeout_seconds", &self.claude_timeout_seconds)
+            .field("claude_prompt_caching", &self.claude_prompt_caching)
+            .finish()
+    }
 }
 
 /// strconv.ParseBool.

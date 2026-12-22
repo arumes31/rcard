@@ -127,16 +127,34 @@ pub fn decode_first<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, St
     }
 }
 
-/// fetchPriceJSON: non-200 is "price api <url>: HTTP <code>", the body is capped at 4 MiB.
-pub async fn fetch_json<T: serde::de::DeserializeOwned>(endpoint: &str, timeout: Option<Duration>) -> Result<T, PriceError> {
+/// fetchPriceJSON: non-200 is "price api <url>: HTTP <code>"; rejects bodies over `max_bytes`.
+pub const DEFAULT_MAX_JSON_BYTES: usize = 4 << 20;
+const MAX_PRICE: f64 = 99_999_999.99;
+
+pub async fn fetch_json<T: serde::de::DeserializeOwned>(endpoint: &str, timeout: Option<Duration>, max_bytes: usize) -> Result<T, PriceError> {
     let res = get(endpoint, timeout).await?;
     let status = res.status().as_u16();
     if status != 200 {
         let _ = read_limited(res, 4 << 10).await;
         return Err(PriceError { status: Some(status), ..PriceError::other(format!("price api {endpoint}: HTTP {status}")) });
     }
-    let body = read_limited(res, 4 << 20).await?;
+    let body = read_limited(res, max_bytes.saturating_add(1)).await?;
+    if body.len() > max_bytes {
+        return Err(PriceError::other(format!("price api {endpoint}: response exceeds {max_bytes} bytes")));
+    }
     decode_first(&body).map_err(|e| PriceError::other(format!("price api {endpoint}: {e}")))
+}
+
+fn is_thousands_sep(s: &str, sep: char) -> bool {
+    let parts: Vec<&str> = s.split(sep).collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    let first = parts[0].strip_prefix('-').unwrap_or(parts[0]);
+    if first.is_empty() || first.len() > 3 || first.starts_with('0') || !first.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    parts[1..].iter().all(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// ParsePrice: US ("$1,299.99") and German ("1.299,99 €") notation.
@@ -157,16 +175,26 @@ pub fn parse_price(text: &str) -> Result<f64, String> {
             }
         }
         (None, Some(c)) => {
-            cleaned = if decimals_after(&cleaned, c) == 2 { cleaned.replace(',', ".") } else { cleaned.replace(',', "") };
+            cleaned = if decimals_after(&cleaned, c) == 2 {
+                cleaned.replace(',', ".")
+            } else if is_thousands_sep(&cleaned, ',') {
+                cleaned.replace(',', "")
+            } else {
+                cleaned.replace(',', ".")
+            };
         }
-        (Some(d), None) => {
-            if decimals_after(&cleaned, d) != 2 {
+        (Some(_), None) => {
+            if is_thousands_sep(&cleaned, '.') {
                 cleaned = cleaned.replace('.', "");
             }
         }
         (None, None) => {}
     }
-    go_parse_float(&cleaned).ok_or_else(|| format!("strconv.ParseFloat: parsing {cleaned:?}: invalid syntax"))
+    let v = go_parse_float(&cleaned).ok_or_else(|| format!("strconv.ParseFloat: parsing {cleaned:?}: invalid syntax"))?;
+    if !v.is_finite() || v.abs() > MAX_PRICE {
+        return Err(format!("price out of range in {text:?}"));
+    }
+    Ok(v)
 }
 
 /// strconv.ParseFloat for the digit/dot/minus strings ParsePrice produces.
@@ -175,10 +203,11 @@ fn go_parse_float(s: &str) -> Option<f64> {
     s.parse::<f64>().ok()
 }
 
-/// parseOptionalPrice.
+/// parseOptionalPrice: parses JSON numeric strings directly so "1.234" stays 1.234.
 pub fn parse_optional_price(raw: Option<&str>) -> f64 {
-    match raw.map(parse_price) {
-        Some(Ok(v)) if v > 0.0 => v,
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else { return 0.0 };
+    match s.parse::<f64>() {
+        Ok(v) if valid_price(v) => v,
         _ => 0.0,
     }
 }
@@ -206,47 +235,7 @@ pub fn first_positive_price(candidates: &[Option<&str>]) -> f64 {
 }
 
 /// models.NormalizeGame.
-pub fn normalize_game(game: &str) -> String {
-    let mut n = game.trim().to_lowercase().replace(['-', ' '], "_").replace([':', '!'], "");
-    while n.contains("__") {
-        n = n.replace("__", "_");
-    }
-    let n = n.trim_matches('_').to_string();
-    let mapped = match n.as_str() {
-        "pokemon" | "pokémon" | "pokemon_tcg" => "pokemon",
-        "magic" | "mtg" | "magic_the_gathering" => "magic",
-        "one_piece" | "onepiece" => "one_piece",
-        "lorcana" | "disney_lorcana" => "lorcana",
-        "weiss_schwarz" | "weissschwarz" | "weiss" => "weiss_schwarz",
-        "yugioh" | "yu_gi_oh" | "yu_gi_oh!" => "yugioh",
-        "star_wars" | "star_wars_unlimited" | "swu" | "starwars" => "star_wars_unlimited",
-        "flesh_and_blood" | "fab" => "flesh_and_blood",
-        "digimon" | "digimon_card_game" => "digimon",
-        "grand_archive" | "gatcg" => "grand_archive",
-        "dragon_ball_super" | "dragonball_super" | "dragon_ball" | "dbs" | "dbs_masters" | "dbs_cg" => "dragon_ball_super",
-        "dbs_fusion_world" | "fusion_world" | "dragon_ball_super_fusion_world" | "dbsfw" => "dbs_fusion_world",
-        "union_arena" | "unionarena" | "ua" => "union_arena",
-        "gundam" | "gundam_tcg" | "gundam_card_game" | "gcg" => "gundam",
-        "battlespirits_saga" | "battle_spirits_saga" | "battlespirits" | "battle_spirits" | "bss" => "battlespirits_saga",
-        "altered" | "altered_tcg" => "altered",
-        "sorcery" | "sorcery_contested_realm" | "sorcerytcg" => "sorcery",
-        "world_of_warcraft" | "wow_tcg" | "wow" | "warcraft" => "world_of_warcraft",
-        "fftcg" | "final_fantasy" | "final_fantasy_tcg" => "fftcg",
-        "godzilla" | "godzilla_tcg" | "godzilla_card_game" => "godzilla",
-        "shadowverse_evolve" | "shadowverse" | "sve" => "shadowverse_evolve",
-        "universus" | "uvs" => "universus",
-        "vanguard" | "cardfight_vanguard" | "cardfight!!_vanguard" | "cf_vanguard" | "vg" => "vanguard",
-        "hololive" | "hololive_ocg" | "hololive_tcg" => "hololive",
-        "duel_masters" | "duelmasters" | "dm" => "duel_masters",
-        "cookie_run" | "cookierun" | "cookierun_braverse" => "cookie_run",
-        "force_of_will" | "fow" => "force_of_will",
-        "wixoss" => "wixoss",
-        "alpha_clash" | "alphaclash" => "alpha_clash",
-        "riftbound" | "rift_bound" => "riftbound",
-        _ => return n,
-    };
-    mapped.to_string()
-}
+pub use crate::scan::scope::normalize_game;
 
 /// url.QueryEscape.
 pub fn query_escape(s: &str) -> String {
@@ -282,17 +271,7 @@ pub fn go_json_str(s: &str) -> String {
 }
 
 /// encoding/json float64 encoding: shortest digits, exponent outside [1e-6, 1e21).
-pub fn go_json_float(f: f64) -> String {
-    let a = f.abs();
-    if a != 0.0 && !(1e-6..1e21).contains(&a) {
-        let s = format!("{f:e}");
-        let (m, e) = s.split_once('e').unwrap();
-        let e: i32 = e.parse().unwrap();
-        // Go keeps two exponent digits for e+ but trims "e-07" to "e-7".
-        return if e < 0 { format!("{m}e-{}", -e) } else { format!("{m}e+{e:02}") };
-    }
-    format!("{f}")
-}
+pub use crate::scan::go_json_float;
 
 /// decimal.NewFromFloat: the float's shortest decimal representation (0 for NaN/Inf).
 pub fn dec(f: f64) -> rust_decimal::Decimal {
@@ -303,9 +282,14 @@ pub fn dec(f: f64) -> rust_decimal::Decimal {
     rust_decimal::Decimal::from_str(&format!("{f}")).or_else(|_| rust_decimal::Decimal::from_scientific(&format!("{f:e}"))).unwrap_or_default()
 }
 
+/// Price decimal rounded to 2 places (half away from zero).
+pub fn dec_price(f: f64) -> rust_decimal::Decimal {
+    dec(f).round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+}
+
 /// validPrice.
 pub fn valid_price(v: f64) -> bool {
-    v > 0.0 && v.is_finite()
+    v > 0.0 && v.is_finite() && v <= MAX_PRICE
 }
 
 #[cfg(test)]
@@ -344,6 +328,10 @@ mod tests {
         assert_eq!(go_json_str("a<b>&\"\u{1}\n"), "\"a\\u003cb\\u003e\\u0026\\\"\\u0001\\n\"");
         assert_eq!(query_escape("Charizard ex/~*"), "Charizard+ex%2F~%2A");
         assert_eq!(dec(0.1).to_string(), "0.1");
+        assert_eq!(dec_price(1.005).to_string(), "1.01");
+        assert_eq!(dec(0.912345).to_string(), "0.912345");
+        assert!(valid_price(MAX_PRICE));
+        assert!(!valid_price(MAX_PRICE + 0.01));
         assert_eq!(normalize_game(" Pokémon "), "pokemon");
         assert_eq!(normalize_game("Yu-Gi-Oh!"), "yugioh");
     }

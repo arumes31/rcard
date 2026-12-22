@@ -23,7 +23,7 @@ use super::{
     is_htmx, parse, query_get, render,
     sharing::encode_values,
     user_id,
-    wantlist::{MAX_ERROR_DESCRIPTION_RUNES, MAX_ERROR_TYPE_RUNES, parse_finite_float, text_too_long},
+    validation::{MAX_ERROR_DESCRIPTION_RUNES, MAX_ERROR_TYPE_RUNES, parse_finite_float, text_too_long},
 };
 use crate::{app::App, auth, gotmpl::V, web::http_error};
 use axum::{
@@ -141,7 +141,10 @@ pub async fn error_database(State(app): State<App>, req: Request) -> Response {
 }
 
 pub async fn submit_error(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, 1 << 20).await;
+    let (parts, form) = match parse(req, 1 << 20).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let (card_id, error_type, description) = (form.get("card_id").trim().to_string(), form.get("error_type").trim().to_string(), form.get("description").trim().to_string());
     if card_id.is_empty() || error_type.is_empty() || description.is_empty() {
@@ -151,7 +154,7 @@ pub async fn submit_error(State(app): State<App>, req: Request) -> Response {
     if let Some(msg) = text_too_long(&[("error_type", &error_type, MAX_ERROR_TYPE_RUNES), ("description", &description, MAX_ERROR_DESCRIPTION_RUNES)]) {
         return http_error(StatusCode::BAD_REQUEST, &msg);
     }
-    let Some(multiplier) = parse_finite_float(&form.get("multiplier"), 0.0, 100.0).filter(|m| *m > 0.0) else {
+    let Ok(multiplier) = parse_finite_float(&form.get("multiplier"), 0.0, 100.0).and_then(|m| if m > 0.0 { Ok(m) } else { Err("<=0".into()) }) else {
         return http_error(StatusCode::BAD_REQUEST, "multiplier must be a number between 0 and 100");
     };
     let Some(db) = &app.db else { return internal() };

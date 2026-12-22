@@ -341,13 +341,15 @@ impl SetTotalIndex {
             return;
         }
         let e = Entry { index, total };
-        if !code.is_empty() {
-            self.by_code.entry(code.to_string()).or_insert(e);
+        if !code.is_empty() && !self.by_code.contains_key(code) {
+            self.by_code.insert(code.to_string(), e);
         }
         if !name.is_empty() {
-            self.by_name.entry(name.to_string()).or_insert(e);
-            if code.is_empty() {
-                self.by_name_no_code.entry(name.to_string()).or_insert(e);
+            if !self.by_name.contains_key(name) {
+                self.by_name.insert(name.to_string(), e);
+            }
+            if code.is_empty() && !self.by_name_no_code.contains_key(name) {
+                self.by_name_no_code.insert(name.to_string(), e);
             }
         }
     }

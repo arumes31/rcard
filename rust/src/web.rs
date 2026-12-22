@@ -22,8 +22,7 @@
 //! the security headers and the request log middleware.
 use crate::log::{Level, go_duration, log};
 use axum::{
-    body::Body,
-    extract::{ConnectInfo, Request},
+    extract::{ConnectInfo, Request, State},
     http::{HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -45,9 +44,7 @@ pub fn not_found() -> Response {
     http_error(StatusCode::NOT_FOUND, "404 page not found")
 }
 
-pub async fn security_headers(req: Request, next: Next) -> Response {
-    let https = req.headers().get("x-forwarded-proto").is_some_and(|v| v == "https");
-    let mut res = next.run(req).await;
+pub fn apply_security_headers(res: &mut Response, https: bool) {
     let h = res.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
@@ -57,6 +54,14 @@ pub async fn security_headers(req: Request, next: Next) -> Response {
     }
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
     h.insert("permissions-policy", HeaderValue::from_static("camera=(self), microphone=(), geolocation=()"));
+}
+
+pub async fn security_headers(State(app): State<crate::app::App>, req: Request, next: Next) -> Response {
+    let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_default();
+    let trusted_proto = app.proxy.is_trusted_peer(&peer) && req.headers().get("x-forwarded-proto").is_some_and(|v| v == "https");
+    let https = app.cfg.secure_cookies || trusted_proto;
+    let mut res = next.run(req).await;
+    apply_security_headers(&mut res, https);
     res
 }
 
@@ -80,9 +85,23 @@ pub fn go_404(res: Response) -> Response {
     if res.status() == StatusCode::NOT_FOUND { not_found() } else { res }
 }
 
-#[allow(dead_code)]
-pub fn empty(status: StatusCode) -> Response {
-    (status, Body::empty()).into_response()
+/// net/http htmlEscape (used by http.Redirect's body).
+fn redirect_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+/// http.Redirect: a short HTML body for GET and HEAD requests.
+pub fn redirect(method: &axum::http::Method, to: &str, status: StatusCode) -> Response {
+    let mut res = if *method == axum::http::Method::GET || *method == axum::http::Method::HEAD {
+        let body = format!("<a href=\"{}\">{}</a>.\n\n", redirect_escape(to), status.canonical_reason().unwrap_or(""));
+        let mut r = (status, body).into_response();
+        r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+        r
+    } else {
+        status.into_response()
+    };
+    res.headers_mut().insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
+    res
 }
 
 /// A cookie serialised like Go's http.Cookie.String (attribute order matters to the parity cases).

@@ -61,9 +61,15 @@ pub async fn api_card_price(State(app): State<App>, req: Request) -> Response {
             log::info("Price lookup: no market price", &[("card_id", &card_id), ("card", &card.name), ("error", &e)]);
             stored
         }
-        Ok(q) => {
+        Ok(mut q) => {
             if !q.cached {
                 persist_resolved_price(db, &card.id, &q).await;
+            }
+            if q.usd <= 0.0 && stored.usd > 0.0 {
+                q.usd = stored.usd;
+            }
+            if q.eur <= 0.0 && stored.eur > 0.0 {
+                q.eur = stored.eur;
             }
             q
         }

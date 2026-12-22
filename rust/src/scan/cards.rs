@@ -18,15 +18,25 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-//! The in-memory card cache (Handler.MockCards, ReloadCardsOnly). Go fills it at
-//! startup and after catalog syncs; here startup warms it in the background and
-//! `reload` is public so the admin refresh and the catalog worker can call it.
+//! The in-memory card cache (Handler.MockCards, ReloadCardsOnly). Streams rows
+//! from Postgres, groups cards by normalized game for O(1) scan lookup, and caches
+//! set totals alongside so dashboard loads never re-scan 900k cards.
 use crate::models::Card;
+use futures_util::TryStreamExt;
 use sqlx::{PgPool, Row};
-use std::sync::{Arc, RwLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
-static CACHE: RwLock<Option<Arc<Vec<Card>>>> = RwLock::new(None);
-/// Bumped on every reload so derived caches (set totals) know to rebuild.
+struct CardCache {
+    by_game: HashMap<String, Arc<Vec<Card>>>,
+    set_totals: Arc<HashMap<String, i64>>,
+    total: usize,
+}
+
+static CACHE: RwLock<Option<Arc<CardCache>>> = RwLock::new(None);
+/// Bumped on every reload so derived caches know to rebuild.
 pub static GENERATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static RELOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -39,12 +49,14 @@ const QUERY: &str = "SELECT id::text, name, set_name, COALESCE(price_usd, 0)::nu
 		FROM cards WHERE superseded_by_card_id IS NULL AND (source_id IS NULL OR catalog_active = TRUE)
 		AND source_id IS DISTINCT FROM 'claude'";
 
-/// ReloadCardsOnly.
+/// ReloadCardsOnly (streams rows instead of materializing all PgRows at once).
 pub async fn reload(db: &PgPool) -> Result<usize, sqlx::Error> {
     let _guard = RELOAD.lock().await;
-    let rows = sqlx::query(QUERY).fetch_all(db).await?;
-    let mut all = Vec::with_capacity(rows.len().max(1024));
-    for r in rows {
+    let mut rows = sqlx::query(QUERY).fetch(db);
+    let mut grouped: HashMap<String, Vec<Card>> = HashMap::new();
+    let mut set_totals: HashMap<String, i64> = HashMap::new();
+    let mut total = 0usize;
+    while let Some(r) = rows.try_next().await? {
         // rows.Scan errors skip the row, like Go.
         let card = (|| -> Result<Card, sqlx::Error> {
             let printed: String = r.try_get(15)?;
@@ -75,14 +87,19 @@ pub async fn reload(db: &PgPool) -> Result<usize, sqlx::Error> {
             Ok(c)
         })();
         if let Ok(c) = card {
-            all.push(c);
+            if !c.set.is_empty() {
+                *set_totals.entry(c.set.clone()).or_default() += 1;
+            }
+            let game = super::scope::normalize_game(&c.game);
+            grouped.entry(game).or_default().push(c);
+            total += 1;
         }
     }
-    let n = all.len();
-    *CACHE.write().unwrap() = Some(Arc::new(all));
+    let by_game = grouped.into_iter().map(|(k, v)| (k, Arc::new(v))).collect();
+    *CACHE.write().unwrap() = Some(Arc::new(CardCache { by_game, set_totals: Arc::new(set_totals), total }));
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    crate::log::info("Database: Reloaded cards into cache", &[("count", &n.to_string())]);
-    Ok(n)
+    crate::log::info("Database: Reloaded cards into cache", &[("count", &total.to_string())]);
+    Ok(total)
 }
 
 /// First load shared by the startup warm-up and cold scans; a failed load leaves it unset so
@@ -93,27 +110,35 @@ static FIRST_LOAD: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new(
 pub async fn warm(db: &PgPool) -> Result<usize, sqlx::Error> {
     FIRST_LOAD
         .get_or_try_init(|| async {
-            // A catalog reload may have filled the cache while this caller waited.
             if CACHE.read().unwrap().is_none() {
                 reload(db).await?;
             }
             Ok::<_, sqlx::Error>(())
         })
         .await?;
-    Ok(CACHE.read().unwrap().as_ref().map_or(0, |c| c.len()))
+    Ok(CACHE.read().unwrap().as_ref().map_or(0, |c| c.total))
 }
 
-/// The current snapshot, loading it on first use.
-pub async fn snapshot(db: Option<&PgPool>) -> Arc<Vec<Card>> {
+async fn load_cache(db: Option<&PgPool>) -> Option<Arc<CardCache>> {
     if let Some(c) = CACHE.read().unwrap().clone() {
-        return c;
+        return Some(c);
     }
     if let Some(db) = db
         && let Err(e) = warm(db).await
     {
         crate::log::error("Database: Failed to load cards cache", &[("error", &e.to_string())]);
     }
-    CACHE.read().unwrap().clone().unwrap_or_default()
+    CACHE.read().unwrap().clone()
+}
+
+/// O(1) snapshot of cards for a single normalized TCG.
+pub async fn game_snapshot(db: Option<&PgPool>, tcg: &str) -> Arc<Vec<Card>> {
+    load_cache(db).await.and_then(|c| c.by_game.get(tcg).cloned()).unwrap_or_default()
+}
+
+/// O(1) snapshot of precomputed active card counts per set name.
+pub async fn set_totals_snapshot(db: Option<&PgPool>) -> Arc<HashMap<String, i64>> {
+    load_cache(db).await.map(|c| Arc::clone(&c.set_totals)).unwrap_or_default()
 }
 
 #[cfg(test)]

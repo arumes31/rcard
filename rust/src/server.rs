@@ -70,11 +70,23 @@ pub async fn serve(listener: tokio::net::TcpListener, router: Router, write_time
     let mut builder = hyper::server::conn::http1::Builder::new();
     builder.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).keep_alive(true);
     tokio::pin!(stop);
+    let mut backoff = Duration::ZERO;
     loop {
         let (stream, addr) = tokio::select! {
             r = listener.accept() => match r {
-                Ok(c) => c,
-                Err(_) => continue, // Go's Serve retries temporary accept errors
+                Ok(c) => {
+                    backoff = Duration::ZERO;
+                    c
+                }
+                Err(e) => {
+                    // Exponential backoff (5ms..1s) prevents 100% CPU spin on EMFILE/ENFILE.
+                    backoff = if backoff.is_zero() { Duration::from_millis(5) } else { (backoff * 2).min(Duration::from_secs(1)) };
+                    crate::log::warn("Accept error, retrying", &[("error", &e.to_string())]);
+                    tokio::select! {
+                        _ = tokio::time::sleep(backoff) => continue,
+                        _ = &mut stop => break,
+                    }
+                }
             },
             _ = &mut stop => break,
         };

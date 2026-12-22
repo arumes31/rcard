@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 //! internal/handlers validation.go: text limits, price parsing, missing-row errors.
-#![allow(dead_code)]
 
 /// PostgreSQL DECIMAL(12,2) can store at most ten integer digits.
 pub const MAX_STORED_PRICE: f64 = 9_999_999_999.99;

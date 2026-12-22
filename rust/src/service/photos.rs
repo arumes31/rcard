@@ -168,8 +168,7 @@ impl PhotoStore {
         let dir = self.join(&["staging", user_id]);
         fs::create_dir_all(&dir).map_err(err)?;
         let path = self.path(&format!("staging/{user_id}/{token}{ext}"))?;
-        fs::write(&path, data).map_err(err)?;
-        restrict(&path);
+        write_private_atomic(&path, data)?;
         self.drop_if_erased(user_id)?;
         cleanup_staging(&dir);
         Ok(token.to_string())
@@ -200,8 +199,7 @@ impl PhotoStore {
         fs::create_dir_all(self.join(&["items", user_id])).map_err(err)?;
         let relative = format!("items/{user_id}/{item_id}{ext}");
         let path = self.path(&relative)?;
-        fs::write(&path, &data).map_err(err)?;
-        restrict(&path);
+        write_private_atomic(&path, &data)?;
         self.drop_if_erased(user_id)?;
         let _ = fs::remove_file(staged);
         Ok(relative)
@@ -218,7 +216,7 @@ impl PhotoStore {
         if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
     }
 
-    /// TrashUser: moves an account's photos aside; the returned closure undoes it.
+    /// TrashUser: moves an account's photos aside into a unique attempt dir; the returned closure undoes it.
     pub fn trash_user(&self, user_id: &str) -> Result<Box<dyn Fn() + Send + Sync>> {
         if !self.enabled() {
             return Ok(Box::new(|| {}));
@@ -226,11 +224,14 @@ impl PhotoStore {
         if !segment_ok(user_id) {
             return invalid_id();
         }
-        let trash = self.join(&["trash", user_id]);
+        let nonce = hex::encode(rand::random::<[u8; 6]>());
+        let trash = self.join(&["trash", &format!("{user_id}-{nonce}")]);
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         let undo = |m: &[(PathBuf, PathBuf)]| {
             for (from, to) in m {
-                let _ = fs::rename(to, from);
+                if let Err(e) = restore_dir(to, from) {
+                    crate::log::error("Photo store: failed to restore trashed photos", &[("from", &from.to_string_lossy()), ("error", &e)]);
+                }
             }
         };
         for kind in ["items", "staging"] {
@@ -240,11 +241,16 @@ impl PhotoStore {
             }
             if let Err(e) = fs::create_dir_all(&trash).and_then(|_| fs::rename(&from, &to)) {
                 undo(&moved);
+                let _ = remove_all(&trash);
                 return Err(err(e));
             }
             moved.push((from, to));
         }
-        Ok(Box::new(move || undo(&moved)))
+        let trash_cleanup = trash.clone();
+        Ok(Box::new(move || {
+            undo(&moved);
+            let _ = remove_all(&trash_cleanup);
+        }))
     }
 
     /// EraseUser: removes the trashed photos and fences later writes in this process.
@@ -256,17 +262,54 @@ impl PhotoStore {
         if !segment_ok(user_id) {
             return invalid_id();
         }
-        let trash = self.join(&["trash", user_id]);
-        let marked = PathBuf::from(format!("{}{ERASED_SUFFIX}", trash.display()));
         let mut errs = Vec::new();
-        if let Err(e) = fs::rename(&trash, &marked)
-            && e.kind() != io::ErrorKind::NotFound {
+        let prefix = format!("{user_id}-");
+        let trash_root = self.join(&["trash"]);
+        let mut targets = vec![trash_root.join(user_id)];
+        if let Ok(rd) = fs::read_dir(&trash_root) {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with(&prefix) && !name.ends_with(ERASED_SUFFIX) {
+                    targets.push(e.path());
+                }
+            }
+        }
+        for trash in targets {
+            let marked = PathBuf::from(format!("{}{ERASED_SUFFIX}", trash.display()));
+            if let Err(e) = fs::rename(&trash, &marked)
+                && e.kind() != io::ErrorKind::NotFound
+            {
                 errs.push(err(e));
             }
-        errs.extend(remove_all(&marked).err());
-        errs.extend(remove_all(&trash).err());
+            errs.extend(remove_all(&marked).err());
+            errs.extend(remove_all(&trash).err());
+        }
         errs.extend(self.remove_user(user_id).err());
         if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
+    }
+
+    pub async fn read_async(&'static self, relative: String) -> Result<Vec<u8>> {
+        tokio::task::spawn_blocking(move || self.read(&relative)).await.unwrap_or_else(|e| Err(e.to_string()))
+    }
+
+    pub async fn remove_async(&'static self, relative: String) -> Result<()> {
+        tokio::task::spawn_blocking(move || self.remove(&relative)).await.unwrap_or_else(|e| Err(e.to_string()))
+    }
+
+    pub async fn stage_scan_async(&'static self, user_id: String, image: Vec<u8>) -> String {
+        tokio::task::spawn_blocking(move || self.stage_scan(&user_id, &image)).await.unwrap_or_default()
+    }
+
+    pub async fn promote_async(&'static self, user_id: String, token: String, item_id: String) -> Result<String> {
+        tokio::task::spawn_blocking(move || self.promote(&user_id, &token, &item_id)).await.unwrap_or_else(|e| Err(e.to_string()))
+    }
+
+    pub async fn trash_user_async(&'static self, user_id: String) -> Result<Box<dyn Fn() + Send + Sync>> {
+        tokio::task::spawn_blocking(move || self.trash_user(&user_id)).await.unwrap_or_else(|e| Err(e.to_string()))
+    }
+
+    pub async fn erase_user_async(&'static self, user_id: String) -> Result<()> {
+        tokio::task::spawn_blocking(move || self.erase_user(&user_id)).await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
     fn drop_if_erased(&self, user_id: &str) -> Result<()> {
@@ -286,13 +329,56 @@ fn remove_all(p: &Path) -> Result<()> {
     }
 }
 
-/// Go writes these files with mode 0600 (private photos).
-fn restrict(_p: &Path) {
+/// Writes a private photo atomically with mode 0600 (on Unix) before renaming into place.
+fn write_private_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let nonce = hex::encode(rand::random::<[u8; 6]>());
+    let tmp = path.with_extension(format!("tmp-{nonce}"));
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(_p, fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
     }
+    let write_res = opts.open(&tmp).and_then(|mut f| {
+        f.write_all(data)?;
+        f.sync_all()
+    });
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err(e));
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err(e));
+    }
+    Ok(())
+}
+
+/// Restores a trashed directory, merging file-by-file if `from` was recreated concurrently.
+fn restore_dir(to: &Path, from: &Path) -> Result<()> {
+    if !to.exists() {
+        return Ok(());
+    }
+    if !from.exists() {
+        if let Some(parent) = from.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        return fs::rename(to, from).map_err(err);
+    }
+    let mut errs = Vec::new();
+    let rd = fs::read_dir(to).map_err(err)?;
+    for entry in rd.flatten() {
+        let dst = from.join(entry.file_name());
+        if !dst.exists()
+            && let Err(e) = fs::rename(entry.path(), &dst)
+        {
+            errs.push(err(e));
+        }
+    }
+    let _ = fs::remove_dir(to);
+    if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
 }
 
 fn read_prefix(p: &Path) -> Vec<u8> {
@@ -468,5 +554,30 @@ mod tests {
         assert_eq!(content_type("items/u/i.webp"), "image/webp");
         assert_eq!(content_type("items/u/i.jpg"), "image/jpeg");
         assert_eq!(content_type("items/u/i"), "image/jpeg");
+    }
+
+    #[test]
+    fn restore_dir_merges_and_erase_user_clears_timestamped_trash() {
+        let dir = tmp("restore-merge");
+        let s = PhotoStore::new(&dir);
+        let root = Path::new(&dir);
+        let from = root.join("staging/user-9");
+        let to = root.join("trash/user-9-123");
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        fs::write(from.join("keep.jpg"), b"new").unwrap();
+        fs::write(to.join("old.jpg"), b"old").unwrap();
+        restore_dir(&to, &from).unwrap();
+        assert!(from.join("keep.jpg").exists());
+        assert!(from.join("old.jpg").exists());
+        assert!(!to.exists());
+
+        let stale = root.join("trash/user-9-456");
+        fs::create_dir_all(&stale).unwrap();
+        fs::write(stale.join("stale.jpg"), b"x").unwrap();
+        s.erase_user("user-9").unwrap();
+        assert!(!stale.exists());
+        assert!(!from.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

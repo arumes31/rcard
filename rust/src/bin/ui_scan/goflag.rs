@@ -110,19 +110,25 @@ pub fn parse_duration(s: &str) -> Option<Duration> {
     if s == "0" {
         return Some(Duration::ZERO);
     }
-    let mut total = 0f64;
-    let mut rest = s;
-    if rest.is_empty() {
+    let mut rest = s.strip_prefix('+').unwrap_or(s);
+    if rest.is_empty() || rest.starts_with('-') {
         return None;
     }
+    let mut total = 0f64;
     while !rest.is_empty() {
         let n = rest.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(rest.len());
+        if n == 0 {
+            return None;
+        }
         let num: f64 = rest[..n].parse().ok()?;
+        if !num.is_finite() || num < 0.0 {
+            return None;
+        }
         rest = &rest[n..];
         let u = rest.find(|c: char| c.is_ascii_digit() || c == '.').unwrap_or(rest.len());
         let unit = match &rest[..u] {
             "ns" => 1e-9,
-            "us" | "µs" => 1e-6,
+            "us" | "µs" | "μs" => 1e-6,
             "ms" => 1e-3,
             "s" => 1.0,
             "m" => 60.0,
@@ -130,9 +136,12 @@ pub fn parse_duration(s: &str) -> Option<Duration> {
             _ => return None,
         };
         total += num * unit;
+        if !total.is_finite() {
+            return None;
+        }
         rest = &rest[u..];
     }
-    Some(Duration::from_secs_f64(total))
+    Duration::try_from_secs_f64(total).ok()
 }
 
 #[cfg(test)]
@@ -142,8 +151,14 @@ mod tests {
     #[test]
     fn durations() {
         assert_eq!(parse_duration("45s"), Some(Duration::from_secs(45)));
+        assert_eq!(parse_duration("+5s"), Some(Duration::from_secs(5)));
         assert_eq!(parse_duration("1m30s"), Some(Duration::from_secs(90)));
         assert_eq!(parse_duration("500ms"), Some(Duration::from_millis(500)));
+        assert_eq!(parse_duration("10μs"), Some(Duration::from_micros(10)));
+        assert_eq!(parse_duration("-1s"), None);
+        assert_eq!(parse_duration("1e999s"), None);
+        assert_eq!(parse_duration("NaNs"), None);
+        assert_eq!(parse_duration("ms"), None);
         assert_eq!(parse_duration("x"), None);
     }
 

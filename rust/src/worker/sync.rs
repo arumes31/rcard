@@ -21,13 +21,13 @@
 //! internal/worker/price_sync.go: the hourly tracked-card price sync.
 use super::{
     Worker,
-    policy::{Circuit, FailureRecord, retry_delay},
+    policy::{Circuit, FailureRecord, retry_delay, retryable},
 };
 use crate::{
     gotmpl::go_float,
     log,
     models::Card,
-    prices::{Kind, PriceClient, PriceError, dec, normalize_game},
+    prices::{Kind, PriceClient, PriceError, dec_price, normalize_game},
 };
 use chrono::{DateTime, Utc};
 use rust_decimal::{Decimal, prelude::ToPrimitive};
@@ -67,7 +67,7 @@ pub fn tracked_budget(limit: i64, users: i64) -> (i64, i64) {
     ((total / users).max(1), total)
 }
 
-type Row = (String, String, String, Decimal, Decimal, String, String, String, String, Option<DateTime<Utc>>);
+type Row = (String, String, String, Decimal, Decimal, String, String, String, String, String, String, Option<DateTime<Utc>>);
 
 impl Worker {
     /// trackedBatchLimit.
@@ -139,7 +139,8 @@ impl Worker {
 			WHERE c.superseded_by_card_id IS NULL
 		)
 		SELECT c.id, c.name, c.set_name, COALESCE(c.price_usd, 0), COALESCE(c.price_eur, 0), COALESCE(c.game, ''),
-		       COALESCE(c.source_id, ''), COALESCE(c.source_card_id, ''), COALESCE(c.language, ''), c.price_checked_at
+		       COALESCE(c.source_id, ''), COALESCE(c.source_card_id, ''), COALESCE(c.language, ''),
+		       COALESCE(c.set_code, ''), COALESCE(c.collector_number, ''), c.price_checked_at
 		FROM cards c
 		JOIN (SELECT DISTINCT card_id FROM ranked WHERE position <= $1) AS chosen ON chosen.card_id = c.id
 		ORDER BY c.price_checked_at ASC NULLS FIRST, c.id
@@ -153,16 +154,22 @@ impl Worker {
             Ok(r) => r,
             Err(e) => return log::error("Sync: Failed to query cards", &[("error", &e.to_string())]),
         };
-        for (id, name, set, cur_usd, cur_eur, game, source_id, source_card_id, language, checked_at) in rows {
+        for (id, name, set, cur_usd, cur_eur, game, source_id, source_card_id, language, set_code, collector_number, checked_at) in rows {
             if self.token.is_cancelled() {
                 return log::info("Sync: Stopping price cycle due to context cancellation", &[("error", "context canceled")]);
             }
-            let card = Card { id, name, set, price_usd: cur_usd, price_eur: cur_eur, game, source_id, source_card_id, language, ..Default::default() };
+            let card = Card { id, name, set, price_usd: cur_usd, price_eur: cur_eur, game, source_id, source_card_id, language, set_code, collector_number, ..Default::default() };
             let (usd, eur) = match self.fetch_card_price(&card).await {
                 Ok(v) => v,
+                Err(e) if e.kind == Kind::NoPrice => {
+                    if let Err(de) = sqlx::query("UPDATE cards SET price_checked_at = NOW() WHERE id = $1").bind(&card.id).execute(&self.db).await {
+                        log::log(log::Level::Debug, "Sync: Failed to stamp unchecked price miss", &[("card", &card.name), ("error", &de.to_string())]);
+                    }
+                    continue;
+                }
                 Err(e) => {
                     log::error("Sync: Failed to fetch price", &[("card", &card.name), ("error", &e.msg)]);
-                    self.store_failure(FailureRecord { occurred_at: Utc::now(), operation: "price".into(), card_id: card.id.clone(), game: normalize_game(&card.game), attempts: self.cfg.retry_attempts, error: e.msg });
+                    self.store_failure(FailureRecord { occurred_at: Utc::now(), operation: "price".into(), card_id: card.id.clone(), game: normalize_game(&card.game), attempts: self.cfg.retry_attempts, error: e.msg }).await;
                     continue;
                 }
             };
@@ -182,13 +189,13 @@ impl Worker {
                 log::warn("Sync: Skipping card with zero price (likely failed scrape)", &[("card", &card.name)]);
                 continue;
             }
-            let next_usd = if valid_usd { dec(usd) } else { card.price_usd };
-            let next_eur = if valid_eur { dec(eur) } else { card.price_eur };
+            let next_usd = if valid_usd { dec_price(usd) } else { Decimal::ZERO };
+            let next_eur = if valid_eur { dec_price(eur) } else { Decimal::ZERO };
             if let Err((msg, e)) = self.store_synced_price(&card.id, next_usd, next_eur, valid_eur, rejected).await {
                 log::error(msg, &[("card", &card.name), ("error", &e.to_string())]);
                 continue;
             }
-            log::log(log::Level::Debug, "Sync: Updated card price", &[("card", &card.name), ("usd", &go_float(usd)), ("eur", &go_float(eur))]);
+            log::log(log::Level::Debug, "Sync: Updated card price", &[("card", &card.name), ("usd", &crate::gotmpl::dec_string(&next_usd)), ("eur", &crate::gotmpl::dec_string(&next_eur))]);
         }
         self.cleanup_price_history().await;
         self.apply_eur_fallback().await;
@@ -196,23 +203,52 @@ impl Worker {
     }
 
     pub(crate) async fn store_synced_price(&self, id: &str, usd: Decimal, eur: Decimal, valid_eur: bool, rejected: bool) -> Result<(), (&'static str, sqlx::Error)> {
+        let mut attempt = 0u64;
+        loop {
+            let res = self.store_synced_price_once(id, usd, eur, valid_eur, rejected).await;
+            match res {
+                Ok(()) => return Ok(()),
+                Err((_, ref e)) if retryable(e) && attempt < 3 => {
+                    attempt += 1;
+                    if !self.wait(Duration::from_secs(attempt)).await {
+                        return res;
+                    }
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    async fn store_synced_price_once(&self, id: &str, usd: Decimal, eur: Decimal, valid_eur: bool, rejected: bool) -> Result<(), (&'static str, sqlx::Error)> {
         let mut tx = self.db.begin().await.map_err(|e| ("Failed to begin transaction for price update", e))?;
-        sqlx::query(
+        let updated: (Decimal, Decimal) = sqlx::query_as(
             "UPDATE cards
-			SET price_usd = $1, price_eur = $2, last_updated = NOW(),
+			SET price_usd = CASE WHEN $1 > 0 THEN $1 ELSE price_usd END,
+			    price_eur = CASE WHEN $2 > 0 THEN $2 ELSE price_eur END,
+			    last_updated = CASE
+			        WHEN ($1 > 0 AND price_usd IS DISTINCT FROM $1)
+			          OR ($2 > 0 AND price_eur IS DISTINCT FROM $2)
+			        THEN NOW() ELSE last_updated END,
 			    price_checked_at = CASE WHEN $5 THEN price_checked_at ELSE NOW() END,
 			    price_eur_estimated = CASE WHEN $3 THEN FALSE ELSE price_eur_estimated END
-			WHERE id = $4",
+			WHERE id = $4
+			RETURNING COALESCE(price_usd, 0), COALESCE(price_eur, 0)",
         )
         .bind(usd)
         .bind(eur)
         .bind(valid_eur)
         .bind(id)
         .bind(rejected)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| ("Failed to update card price", e))?;
-        sqlx::query("INSERT INTO price_history (card_id, price_usd, price_eur) VALUES ($1, $2, $3)").bind(id).bind(usd).bind(eur).execute(&mut *tx).await.map_err(|e| ("Failed to insert price history", e))?;
+        sqlx::query("INSERT INTO price_history (card_id, price_usd, price_eur) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(updated.0)
+            .bind(updated.1)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| ("Failed to insert price history", e))?;
         tx.commit().await.map_err(|e| ("Failed to commit price update transaction", e))
     }
 
@@ -276,7 +312,7 @@ impl Worker {
                     self.circuits.lock().unwrap().remove(key);
                     return Ok(v);
                 }
-                Err(e) if e.kind == Kind::Cancelled => return Err(e),
+                Err(e) if e.kind == Kind::Cancelled || e.kind == Kind::NoPrice => return Err(e),
                 Err(e) if e.kind == Kind::Blocked => {
                     let cooldown = Duration::from_secs(self.cfg.circuit_cooldown_sec as u64);
                     self.circuits.lock().unwrap().insert(key.into(), Circuit { failures: self.cfg.circuit_failures, open_until: Some(Instant::now() + cooldown) });

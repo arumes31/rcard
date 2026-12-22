@@ -166,3 +166,23 @@ test('waitForReview times out when CodeRabbit never answers', async () => {
   });
   assert.equal(result.status, 'timeout');
 });
+
+test('quotaExhausted checks the newest CodeRabbit comment and ignores earlier recovered notices', () => {
+  const comments = [
+    comment('Reviewing files...'),
+    comment('Rate limit reached. Try again in 10 minutes.'),
+  ];
+  assert.equal(quotaExhausted(comments), true);
+  assert.equal(quotaExhausted([...comments, comment('Review completed.')]), false);
+});
+
+test('waitForReview stops immediately when quota is exhausted', async () => {
+  const clock = fakeClock();
+  const result = await waitForReview({
+    headSha: HEAD,
+    timeoutMs: 60000,
+    fetchPr: async () => ({ headRefOid: HEAD, rateLimited: true, reviews: [] }),
+    ...clock,
+  });
+  assert.equal(result.status, 'quota-exhausted');
+});

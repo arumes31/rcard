@@ -264,7 +264,7 @@ impl LlmService {
     async fn query(&self, prompt: &str) -> Result<String, String> {
         if !self.primary_base_url.is_empty() {
             for attempt in 1..=PRIMARY_ATTEMPTS {
-                match self.query_primary(prompt).await {
+                match tokio::time::timeout(self.timeout, self.query_primary(prompt)).await.unwrap_or_else(|_| Err("llm: primary request timed out".into())) {
                     Ok(r) => {
                         crate::log::info("LLM: primary request succeeded", &[("provider", "openai-compatible"), ("model", &self.primary_model), ("attempt", &attempt.to_string())]);
                         return Ok(r);

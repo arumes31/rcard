@@ -29,7 +29,7 @@ use axum::{
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use ipnet::IpNet;
 use std::{
@@ -57,8 +57,14 @@ pub fn validate_new_password(pw: &str) -> bool {
     pw.chars().count() >= MIN_PASSWORD_LENGTH
 }
 
+static BCRYPT_SLOTS: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| {
+    let n = std::thread::available_parallelism().map(|n| n.get().clamp(2, 8)).unwrap_or(4);
+    tokio::sync::Semaphore::new(n)
+});
+
 /// bcrypt at Go's cost and version. Err(true) when the password exceeds 72 bytes.
 pub async fn hash_password(pw: String) -> Result<String, bool> {
+    let Ok(_permit) = BCRYPT_SLOTS.acquire().await else { return Err(false) };
     tokio::task::spawn_blocking(move || match bcrypt::non_truncating_hash_with_result(pw, BCRYPT_COST) {
         Ok(parts) => Ok(parts.format_for_version(bcrypt::Version::TwoA)),
         Err(bcrypt::BcryptError::Truncation(_)) => Err(true),
@@ -69,6 +75,7 @@ pub async fn hash_password(pw: String) -> Result<String, bool> {
 }
 
 pub async fn check_password(pw: String, hash: String) -> bool {
+    let Ok(_permit) = BCRYPT_SLOTS.acquire().await else { return false };
     tokio::task::spawn_blocking(move || bcrypt::verify(pw, &hash).unwrap_or(false)).await.unwrap_or(false)
 }
 
@@ -90,10 +97,9 @@ pub fn read_session(app: &App, headers: &HeaderMap) -> Result<Option<Session>, (
     }
 }
 
-/// Writes the session cookie the way gorilla/sessions Save does. max_age: >0 persistent,
-/// 0 browser session, <0 expired. Defaults of the store are Secure + SameSite=None.
-pub fn save_session(headers: &mut HeaderMap, app: &App, s: &Session, max_age: i64, login_options: bool) {
-    let value = app.codec.encode(s, crate::securecookie::now());
+/// Writes the session cookie. max_age: >0 persistent, 0 browser session, <0 expired.
+pub fn save_session(headers: &mut HeaderMap, app: &App, s: &Session, max_age: i64, _login_options: bool) {
+    let value = if max_age < 0 { String::new() } else { app.codec.encode(s, crate::securecookie::now()) };
     set_cookie(
         headers,
         &GoCookie {
@@ -101,19 +107,17 @@ pub fn save_session(headers: &mut HeaderMap, app: &App, s: &Session, max_age: i6
             value: &value,
             path: Some("/"),
             max_age: (max_age != 0).then_some(max_age),
-            http_only: login_options,
-            secure: if login_options { app.cfg.secure_cookies } else { true },
-            same_site: Some(if login_options { "Lax" } else { "None" }),
+            http_only: true,
+            secure: app.cfg.secure_cookies,
+            same_site: Some("Lax"),
         },
     );
 }
 
-/// auth.expireSession: only when the cookie decodes (or is absent).
+/// Clears any session cookie sent by the client (including undecodable or rotated ones).
 fn expire_session(app: &App, req_headers: &HeaderMap, res_headers: &mut HeaderMap) {
-    if let Ok(s) = read_session(app, req_headers) {
-        let mut s = s.unwrap_or_default();
-        s.user_id.clear();
-        save_session(res_headers, app, &s, -1, false);
+    if cookie(req_headers, SESSION_COOKIE).is_some() {
+        save_session(res_headers, app, &Session::default(), -1, false);
     }
 }
 
@@ -156,21 +160,6 @@ pub async fn revoke_session(app: &App, headers: &HeaderMap) -> Result<(), sqlx::
         .map(|_| ())
 }
 
-/// http.Redirect including its body for GET and HEAD.
-pub fn go_redirect(method: &axum::http::Method, to: &str, status: StatusCode) -> Response {
-    if method == axum::http::Method::GET || method == axum::http::Method::HEAD {
-        let body = format!("<a href=\"{}\">{}</a>.\n\n", crate::gotmpl::html_escape(to), status.canonical_reason().unwrap_or(""));
-        let mut res = (status, body).into_response();
-        res.headers_mut().insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
-        res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
-        res
-    } else {
-        let mut res = status.into_response();
-        res.headers_mut().insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
-        res
-    }
-}
-
 async fn auth_layer(app: App, mut req: Request, next: Next, api: bool) -> Response {
     match authenticate(&app, req.headers()).await {
         Ok(uid) => {
@@ -178,7 +167,7 @@ async fn auth_layer(app: App, mut req: Request, next: Next, api: bool) -> Respon
             next.run(req).await
         }
         Err(AuthError::Invalid) => {
-            let mut res = if api { http_error(StatusCode::UNAUTHORIZED, "Unauthorized") } else { go_redirect(req.method(), "/auth", StatusCode::SEE_OTHER) };
+            let mut res = if api { http_error(StatusCode::UNAUTHORIZED, "Unauthorized") } else { crate::web::redirect(req.method(), "/auth", StatusCode::SEE_OTHER) };
             expire_session(&app, req.headers(), res.headers_mut());
             res
         }
@@ -219,26 +208,47 @@ struct Bucket {
     seen: Instant,
 }
 
+const MAX_LIMITER_ENTRIES: usize = 10_000;
+const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
+
+struct LimitersState {
+    map: HashMap<String, Bucket>,
+    last_sweep: Instant,
+}
+
 pub struct Limiters {
     rate: f64,
     burst: f64,
-    map: Mutex<HashMap<String, Bucket>>,
+    state: Mutex<LimitersState>,
 }
 
 impl Limiters {
     pub fn from_env(rate_var: &str, burst_var: &str, rate: f64, burst: u32) -> Limiters {
-        let rate = std::env::var(rate_var).ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).unwrap_or(rate);
+        let rate = std::env::var(rate_var).ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0 && v.is_finite()).unwrap_or(rate);
         let burst = std::env::var(burst_var).ok().and_then(|v| v.parse::<u32>().ok()).filter(|v| *v > 0).unwrap_or(burst);
-        Limiters { rate, burst: burst as f64, map: Mutex::new(HashMap::new()) }
+        Limiters { rate, burst: burst as f64, state: Mutex::new(LimitersState { map: HashMap::new(), last_sweep: Instant::now() }) }
     }
 
     pub fn allow(&self, key: &str) -> bool {
         let now = Instant::now();
-        let mut map = self.map.lock().unwrap();
-        if map.len() > 10_000 {
-            map.retain(|_, b| now.duration_since(b.seen) < Duration::from_secs(3600));
+        let mut s = self.state.lock().unwrap();
+        if s.map.len() >= MAX_LIMITER_ENTRIES && !s.map.contains_key(key) {
+            if now.duration_since(s.last_sweep) >= SWEEP_INTERVAL {
+                s.last_sweep = now;
+                s.map.retain(|_, b| now.duration_since(b.seen) < Duration::from_secs(3600));
+                if s.map.len() >= MAX_LIMITER_ENTRIES {
+                    s.map.retain(|_, b| now.duration_since(b.seen) < Duration::from_secs(60));
+                }
+            }
+            if s.map.len() >= MAX_LIMITER_ENTRIES {
+                // Avoid unbounded growth when >10k distinct keys arrive within 60s.
+                let oldest = s.map.iter().min_by_key(|(_, b)| b.seen).map(|(k, _)| k.clone());
+                if let Some(k) = oldest {
+                    s.map.remove(&k);
+                }
+            }
         }
-        let b = map.entry(key.to_string()).or_insert(Bucket { tokens: self.burst, last: now, seen: now });
+        let b = s.map.entry(key.to_string()).or_insert(Bucket { tokens: self.burst, last: now, seen: now });
         b.tokens = (b.tokens + now.duration_since(b.last).as_secs_f64() * self.rate).min(self.burst);
         b.last = now;
         b.seen = now;
@@ -303,7 +313,7 @@ fn too_many(retry: Option<&'static str>) -> Response {
 pub async fn rate_limit(State(app): State<App>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let sw_read = path == "/sw.js" && (req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD);
-    if path.starts_with("/static/") || sw_read {
+    if path.starts_with("/static/") || sw_read || path == "/health/live" || path == "/health/ready" {
         return next.run(req).await;
     }
     let ip = client_addr(&req);
@@ -341,14 +351,15 @@ const MAX_TRACKED: usize = 100_000;
 
 struct Tracker {
     entries: HashMap<String, (u32, Instant)>,
-    /// Unlocked keys in window-start order, for eviction at capacity.
+    /// Keys in insertion/reset order; stale or removed entries are skipped lazily on eviction.
     order: VecDeque<String>,
+    last_sweep: Instant,
     limit: u32,
 }
 
 impl Tracker {
     fn new(limit: u32) -> Tracker {
-        Tracker { entries: HashMap::new(), order: VecDeque::new(), limit }
+        Tracker { entries: HashMap::new(), order: VecDeque::new(), last_sweep: Instant::now(), limit }
     }
     fn locked(&self, key: &str, now: Instant) -> bool {
         matches!(self.entries.get(key), Some((n, start)) if now.duration_since(*start) <= LOGIN_WINDOW && *n >= self.limit)
@@ -358,26 +369,31 @@ impl Tracker {
             if now.duration_since(*start) > LOGIN_WINDOW {
                 *n = 1;
                 *start = now;
-                self.order.retain(|k| k != key);
                 self.order.push_back(key.to_string());
             } else {
                 *n += 1;
-                if *n >= self.limit {
-                    self.order.retain(|k| k != key);
-                }
             }
             return;
         }
         if self.entries.len() >= MAX_TRACKED {
-            self.entries.retain(|_, (_, s)| now.duration_since(*s) <= LOGIN_WINDOW);
-            let live: std::collections::HashSet<&String> = self.entries.keys().collect();
-            self.order = self.order.iter().filter(|k| live.contains(k)).cloned().collect();
-            if self.entries.len() >= MAX_TRACKED {
-                match self.order.pop_front() {
-                    Some(old) => {
+            if now.duration_since(self.last_sweep) >= SWEEP_INTERVAL {
+                self.last_sweep = now;
+                self.entries.retain(|_, (_, s)| now.duration_since(*s) <= LOGIN_WINDOW);
+                let live: std::collections::HashSet<&String> = self.entries.keys().collect();
+                self.order.retain(|k| live.contains(k));
+            }
+            while self.entries.len() >= MAX_TRACKED {
+                if let Some(old) = self.order.pop_front() {
+                    if let Some((n, start)) = self.entries.get(&old)
+                        && (*n < self.limit || now.duration_since(*start) > LOGIN_WINDOW)
+                    {
                         self.entries.remove(&old);
                     }
-                    None => return,
+                } else {
+                    if let Some(any_key) = self.entries.keys().next().cloned() {
+                        self.entries.remove(&any_key);
+                    }
+                    break;
                 }
             }
         }
@@ -385,9 +401,7 @@ impl Tracker {
         self.order.push_back(key.to_string());
     }
     fn reset(&mut self, key: &str) {
-        if self.entries.remove(key).is_some() {
-            self.order.retain(|k| k != key);
-        }
+        self.entries.remove(key);
     }
 }
 
@@ -486,6 +500,11 @@ pub struct ProxyConfig {
 }
 
 impl ProxyConfig {
+    pub fn is_trusted_peer(&self, peer: &str) -> bool {
+        let peer_ip = peer.parse::<IpAddr>().ok();
+        trusted(peer_ip, &self.trusted) || (self.trust_cf && trusted(peer_ip, &self.cloudflare))
+    }
+
     pub fn from_env() -> ProxyConfig {
         let env = |k: &str| std::env::var(k).unwrap_or_default();
         let cf_env = env("CLOUDFLARE_PROXIES");
@@ -546,5 +565,18 @@ mod tests {
         assert!(l.allowed("a@x", "1.2.3.5"));
         l.reset("a@x", "1.2.3.4");
         assert!(l.allowed("a@x", "1.2.3.4"));
+    }
+
+    #[test]
+    fn proxy_is_trusted_peer_respects_cf_flag() {
+        let p = ProxyConfig {
+            trust_proxy: false,
+            trust_cf: true,
+            trusted: parse_proxies("10.0.0.0/8"),
+            cloudflare: parse_proxies("173.245.48.0/20"),
+        };
+        assert!(p.is_trusted_peer("10.1.2.3"));
+        assert!(p.is_trusted_peer("173.245.48.10"));
+        assert!(!p.is_trusted_peer("198.51.100.1"));
     }
 }

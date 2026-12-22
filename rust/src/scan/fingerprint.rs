@@ -162,12 +162,6 @@ pub fn hamming_distance(a: u64, b: u64) -> i64 {
     (a ^ b).count_ones() as i64
 }
 
-/// HashDistance.
-#[allow(dead_code)] // used by the duplicate-photo checks once ported
-pub fn hash_distance(a: i64, b: i64) -> i64 {
-    hamming_distance(a as u64, b as u64)
-}
-
 /// FingerprintService with the SCAN_PHASH_* thresholds.
 #[derive(Clone, Debug)]
 pub struct Fingerprint {

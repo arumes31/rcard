@@ -154,7 +154,7 @@ impl WantlistItem {
 }
 
 /// Only the tests build ErrorCard today; the misprint handlers render rows directly.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 #[derive(Debug, Clone, Default)]
 pub struct ErrorCard {
     pub id: String,
@@ -168,8 +168,8 @@ pub struct ErrorCard {
     pub card: Card,
 }
 
+#[cfg(test)]
 impl ErrorCard {
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn to_v(&self) -> V {
         V::map()
             .set("ID", self.id.as_str())

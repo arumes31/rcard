@@ -169,9 +169,10 @@ struct Upload {
 }
 
 /// r.ParseMultipartForm under http.MaxBytesReader(10 MB): Err(413) or Err(400).
+/// Multipart body fields take precedence over URL query params (matching Form::get).
 async fn parse_upload(req: Request) -> Result<Upload, StatusCode> {
     let (parts, body) = req.into_parts();
-    let mut values: Vec<(String, String)> = url::form_urlencoded::parse(parts.uri.query().unwrap_or("").as_bytes()).into_owned().collect();
+    let query: Vec<(String, String)> = url::form_urlencoded::parse(parts.uri.query().unwrap_or("").as_bytes()).into_owned().collect();
     let ct = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
     let boundary = multer::parse_boundary(ct).map_err(|_| StatusCode::BAD_REQUEST)?;
     let bytes = match http_body_util::Limited::new(body, MAX_SCAN_REQUEST_BYTES).collect().await {
@@ -189,6 +190,7 @@ async fn parse_upload(req: Request) -> Result<Upload, StatusCode> {
     };
     let stream = futures_util::stream::once(async move { Ok::<_, std::io::Error>(bytes) });
     let mut mp = multer::Multipart::new(stream, boundary);
+    let mut values = Vec::new();
     let mut file = None;
     loop {
         match mp.next_field().await {
@@ -208,6 +210,7 @@ async fn parse_upload(req: Request) -> Result<Upload, StatusCode> {
             Err(_) => return Err(StatusCode::BAD_REQUEST),
         }
     }
+    values.extend(query);
     Ok(Upload { values, file })
 }
 
@@ -229,7 +232,6 @@ fn detection_error(err: &DetectError) -> Response {
 }
 
 async fn execute_scan(app: &App, log: &ScanLog, req: Request, uid: &str) -> Response {
-    let cards = scan::cards::snapshot(app.db.as_ref()).await;
     let upload = match parse_upload(req).await {
         Ok(u) => u,
         Err(status) => return http_error(status, "Failed to parse form or file too large"),
@@ -246,7 +248,7 @@ async fn execute_scan(app: &App, log: &ScanLog, req: Request, uid: &str) -> Resp
     let Some(tcg) = scope::parse_tcg(&game) else {
         return http_error(StatusCode::BAD_REQUEST, "Unsupported TCG");
     };
-    let game_cards: Vec<Card> = cards.iter().filter(|c| scope::normalize_game(&c.game) == tcg).cloned().collect();
+    let game_cards = scan::cards::game_snapshot(app.db.as_ref(), &tcg).await;
     if game_cards.is_empty() {
         log.warn("Scan scope empty", &[("game", &tcg), ("eligible_cards", "0")]);
         return http_error(StatusCode::UNPROCESSABLE_ENTITY, "No cards are available for the selected TCG");
@@ -265,8 +267,6 @@ async fn execute_scan(app: &App, log: &ScanLog, req: Request, uid: &str) -> Resp
         log.warn("APIScan: Rejected unreadable image", &[("error", &e.to_string())]);
         return http_error(StatusCode::BAD_REQUEST, "Invalid scan request");
     }
-    // Keep the uploaded image briefly so saving the card attaches exactly this photo.
-    let scan_photo_token = crate::service::photos::global().stage_scan(uid, &file);
 
     let mut currency = String::new();
     if let (Some(db), false) = (&app.db, uid.is_empty()) {
@@ -281,20 +281,7 @@ async fn execute_scan(app: &App, log: &ScanLog, req: Request, uid: &str) -> Resp
     let deadline = tokio::time::Instant::now() + Duration::from_secs(secs as u64);
     let prep = PrepareConfig { max_input_bytes: MAX_SCAN_REQUEST_BYTES, ..Default::default() };
 
-    static SLOTS: OnceLock<Arc<Semaphore>> = OnceLock::new();
-    let slots = SLOTS.get_or_init(|| Arc::new(Semaphore::new(max_concurrent())));
-    let queue = log.stage("detector_queue");
-    let _slot = match tokio::time::timeout_at(deadline, slots.clone().acquire_owned()).await {
-        Ok(Ok(p)) => {
-            queue.finish(None);
-            p
-        }
-        _ => {
-            queue.finish(Some(&DetectError::Timeout));
-            return http_error(StatusCode::REQUEST_TIMEOUT, "Scan timed out while waiting for detector capacity");
-        }
-    };
-    let outcome = match tokio::time::timeout_at(deadline, scanner.pipeline.detect_scoped(log, &file, &game_cards, &scan_scope, &prep)).await {
+    let outcome = match tokio::time::timeout_at(deadline, scanner.pipeline.detect_scoped_arc(log, file.clone(), game_cards, &scan_scope, &prep, diagnostics)).await {
         Ok(o) => o,
         Err(_) => return http_error(StatusCode::REQUEST_TIMEOUT, "Scan timed out; try a clearer image or another language"),
     };
@@ -305,6 +292,8 @@ async fn execute_scan(app: &App, log: &ScanLog, req: Request, uid: &str) -> Resp
             return detection_error(&e);
         }
     };
+    // Stage the uploaded image only after detection succeeded.
+    let scan_photo_token = crate::service::photos::global().stage_scan_async(uid.to_string(), file.to_vec()).await;
     let mut res = (StatusCode::OK, scan_json(&result, &currency, diagnostics, &scan_photo_token)).into_response();
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     res
@@ -349,7 +338,8 @@ pub fn scan_json(result: &DetectionResult, currency: &str, diagnostics: bool, sc
     if diagnostics {
         resp.insert("pipeline_metrics", text(&result.metrics.format()));
         if let Some(img) = &result.processed_image {
-            resp.insert("processed_image", text(&format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(img))));
+            let mime = scan::claude::detect_image_mime_type(img);
+            resp.insert("processed_image", text(&format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(img))));
         }
     }
     if !scan_id.is_empty() {
