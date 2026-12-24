@@ -1,0 +1,21 @@
+[request]
+method = "GET"
+path = "/binders/00000000-0000-4000-8000-0000000000ff"
+
+[request.headers]
+Cookie = "session=MTc5NzY0MzcwMnxRcGthWXpacmRCR2JkbUtnX2diYWFOSXU4WjBtelhNZ3RDRXhXcUlickRPVTN6aUFhbzlTZjE2LW9WU3JBbDFaeG5xNEl4dGtQcVNCMFhOTmZ2bFFfeTRFSm12TzRVU0xsc2JBT0Y5VWVwMlE3cm5xa1hKLWI3SEFjZk1Yb3VOOHNjMU9FS21HV0w5MXgwYXo5ZkI3RzFnNTJvU1AtR0dweHhnc3hGcEFVeXBXSHdickl3bTJ5UT09fNBVQ-7p6Yqln3LGGrmUrbIQmOjRfHWHBaeJQSyuJ9Fh; _gorilla_csrf=MTc5NzY0MzcwMnxJakJ4VFdJdloyTnhRbkZwU1hKek5HNXNiek5ZVkV3clFubzVWVEE0VUV0MlkzSkdSamRqZG1aTlQyODlJZ289fDDtpSxG4p0ExBPk6bX-J_rC3cfNDnV72_snkTfEEcK_"
+
+[response]
+status = 303
+literal = ["body", "header location"]
+optional_headers = []
+
+[response.headers]
+content-security-policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+content-type = "text/html; charset=utf-8"
+location = "/?binder=[..]&view=binders"
+permissions-policy = "camera=(self), microphone=(), geolocation=()"
+referrer-policy = "strict-origin-when-cross-origin"
+vary = "Cookie"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"

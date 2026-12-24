@@ -1,0 +1,97 @@
+{
+ "Source": "unionarena_official",
+ "Game": "union_arena",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "UE17BT/SLG-1-001",
+   "Name": "Han Song-yi",
+   "SetCode": "UE17BT",
+   "SetName": "SOLO LEVELING [UE17BT]",
+   "CollectorNumber": "UE17BT/SLG-1-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "UE17BT/SLG-1-001:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:37227/na/images/card/UE17BT_SLG-1-001.png?v3"
+    }
+   ],
+   "Metadata": {
+    "series_id": "591117",
+    "visual_id": "UE17BT/SLG-1-001"
+   },
+   "CardID": "card_2ad3287404e9c3fa9e6c933c621d4e0e755980518aeacbefda564720f30cc763",
+   "Printings": [
+    {
+     "SourcePrintingID": "UE17BT/SLG-1-001",
+     "SetCode": "UE17BT",
+     "SetName": "SOLO LEVELING [UE17BT]",
+     "CollectorNumber": "UE17BT/SLG-1-001",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "UE17BT/SLG-1-001:front"
+     ],
+     "PrintingID": "printing_44a2ce03f6e27b554dc3dab96cd0d48d1c4a339421b89e5717f5f10b785833c7"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "UE17BT/SLG-1-003_p1",
+   "Name": "Han Song-yi",
+   "SetCode": "UE17BT",
+   "SetName": "SOLO LEVELING [UE17BT]",
+   "CollectorNumber": "UE17BT/SLG-1-003",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "UE17BT/SLG-1-003_p1:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:37227/na/images/card/UE17BT_SLG-1-003_p1.png?v3"
+    }
+   ],
+   "Metadata": {
+    "series_id": "591117",
+    "visual_id": "UE17BT/SLG-1-003_p1"
+   },
+   "CardID": "card_7c4034072a17ad06cc2b8d9bf34d78bb29985dc51e6090a5cc0e94b2c747f16d",
+   "Printings": [
+    {
+     "SourcePrintingID": "UE17BT/SLG-1-003_p1",
+     "SetCode": "UE17BT",
+     "SetName": "SOLO LEVELING [UE17BT]",
+     "CollectorNumber": "UE17BT/SLG-1-003",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Parallel",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "UE17BT/SLG-1-003_p1:front"
+     ],
+     "PrintingID": "printing_9ebb2aa21f800f1afc84a95eb21dc70521210aa48d957640e1991a7fc27001bd"
+    }
+   ]
+  }
+ ]
+}

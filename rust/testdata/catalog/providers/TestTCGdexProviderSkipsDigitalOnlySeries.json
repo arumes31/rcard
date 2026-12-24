@@ -1,0 +1,51 @@
+{
+ "Source": "tcgdex",
+ "Game": "pokemon",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "swsh10-005",
+   "Name": "Scyther",
+   "SetCode": "swsh10",
+   "SetName": "Astral Radiance",
+   "CollectorNumber": "005",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": null,
+   "Metadata": {
+    "id": "swsh10-005",
+    "localId": "005",
+    "name": "Scyther",
+    "image": "",
+    "set_total": 189
+   },
+   "CardID": "card_950fe455c531adf52d08e1027b149526b1666af927b31264ecc9d0b006ce3e06",
+   "Printings": [
+    {
+     "SourcePrintingID": "swsh10-005",
+     "SetCode": "swsh10",
+     "SetName": "Astral Radiance",
+     "CollectorNumber": "005",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [],
+     "PrintingID": "printing_05c6fdf6c318698874bfc8da4bc28839a5c910802cae4348927afea3dc1c862b"
+    }
+   ]
+  }
+ ]
+}

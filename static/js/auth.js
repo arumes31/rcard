@@ -1,7 +1,7 @@
 // Presentation only: HTMX and the existing server own authentication and routing.
 (() => {
-    if (document.pokgetAuthUI) return;
-    document.pokgetAuthUI = true;
+    if (document.rcardAuthUI) return;
+    document.rcardAuthUI = true;
 
     try {
         window.localStorage.removeItem('htmx-history-cache');

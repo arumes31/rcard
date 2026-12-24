@@ -1,0 +1,95 @@
+{
+ "Source": "weiss_official",
+ "Game": "weiss_schwarz",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "SET/W01-001",
+   "Name": "First",
+   "SetCode": "SET/W01",
+   "SetName": "SET/W01",
+   "CollectorNumber": "SET/W01-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "RR",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "SET/W01-001:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:34435/images/SET/W01-001.png"
+    }
+   ],
+   "Metadata": {
+    "detail_url": "http://127.0.0.1:34435/cardlist/?cardno=SET/W01-001"
+   },
+   "CardID": "card_90d6b9af0ad0b7c997f7f0465147f0a0cfe24fd654bbef5597d86bbf4c8d27ce",
+   "Printings": [
+    {
+     "SourcePrintingID": "SET/W01-001",
+     "SetCode": "SET/W01",
+     "SetName": "SET/W01",
+     "CollectorNumber": "SET/W01-001",
+     "Rarity": "RR",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "SET/W01-001:front"
+     ],
+     "PrintingID": "printing_df848e926bf17af469c9974509523e148aabf0b32168811925b03142ec438b6e"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "SET/W01-002",
+   "Name": "Second",
+   "SetCode": "SET/W01",
+   "SetName": "SET/W01",
+   "CollectorNumber": "SET/W01-002",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "RR",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "SET/W01-002:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:34435/images/SET/W01-002.png"
+    }
+   ],
+   "Metadata": {
+    "detail_url": "http://127.0.0.1:34435/cardlist/?cardno=SET/W01-002"
+   },
+   "CardID": "card_0fbe8db0d3045cc0857845f1be42729f7563146b8af541af99699ab763ec3e7d",
+   "Printings": [
+    {
+     "SourcePrintingID": "SET/W01-002",
+     "SetCode": "SET/W01",
+     "SetName": "SET/W01",
+     "CollectorNumber": "SET/W01-002",
+     "Rarity": "RR",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "SET/W01-002:front"
+     ],
+     "PrintingID": "printing_1454fb4dec97e5d9326c0f73774c284386ce5ef5a9ff0838e16cbdb48c86c14b"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+{
+ "Source": "onepiece_official",
+ "Game": "one_piece",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "ST01-001_p1",
+   "Name": "Luffy",
+   "SetCode": "ST-01",
+   "SetName": "Starter Deck Straw Hats \u0026 Allies [ST-01]",
+   "CollectorNumber": "ST01-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "L",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "ST01-001_p1:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:35117/images/ST01-001_p1.png"
+    }
+   ],
+   "Metadata": {
+    "series_id": "569103",
+    "visual_id": "ST01-001_p1"
+   },
+   "CardID": "card_70d5dd39d58503ab43c05bc03de937e688335975efdf0bd25754694bcc615afb",
+   "Printings": [
+    {
+     "SourcePrintingID": "ST01-001_p1",
+     "SetCode": "ST-01",
+     "SetName": "Starter Deck Straw Hats \u0026 Allies [ST-01]",
+     "CollectorNumber": "ST01-001",
+     "Rarity": "L",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "ST01-001_p1:front"
+     ],
+     "PrintingID": "printing_d1e7cdfa4003432eec1096e0aa6a6cecdd9bbff2a878ab9701e02624c588966e"
+    }
+   ]
+  }
+ ]
+}

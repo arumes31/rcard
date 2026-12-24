@@ -1,1 +1,14 @@
 graphify-out/graph.json merge=graphify
+
+# Parity cases are compared byte for byte; harness scripts run in Linux.
+rust/app-cases/** -text -whitespace
+rust/harness/*.sh text eol=lf
+rust/harness/*.sql text eol=lf
+rust/harness/*.jsonl text eol=lf
+rust/harness/creds.env text eol=lf
+rust/testdata/** text eol=lf
+rust/testdata/**/*.png binary
+rust/src/** text eol=lf
+rust/harness/mint/** text eol=lf
+rust/src/**/*.png binary
+rust/src/**/*.jpg binary

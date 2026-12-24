@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
-  <title id="title">Pokget architecture</title>
-  <desc id="desc">The browser PWA talks to one Go container. Inside it, requests pass security middleware, then handlers and services; background workers sync the catalog, reference images and prices. The container stores everything in PostgreSQL 18 and calls the Claude API and public catalog and price sources.</desc>
+  <title id="title">Rcard architecture</title>
+  <desc id="desc">The browser PWA talks to one Rust container. Inside it, requests pass security middleware, then handlers and services; background workers sync the catalog, reference images and prices. The container stores everything in PostgreSQL 18 and calls the Claude API and public catalog and price sources.</desc>
 
   <rect width="1200" height="400" rx="26" fill="#171821"/>
 

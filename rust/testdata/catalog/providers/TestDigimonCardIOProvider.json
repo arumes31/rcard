@@ -1,0 +1,59 @@
+{
+ "Source": "digimoncardio",
+ "Game": "digimon",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "BT5-103",
+   "Name": "A Blazing Storm of Metal!",
+   "SetCode": "BT5",
+   "SetName": "BT5",
+   "CollectorNumber": "BT5-103",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BT5-103:front",
+     "Kind": "front",
+     "URL": "https://images.digimoncard.io/images/cards/BT5-103.jpg"
+    }
+   ],
+   "Metadata": {
+    "name": "A Blazing Storm of Metal!",
+    "cardnumber": "BT5-103"
+   },
+   "CardID": "card_30cad592671ca8f831b560fea3897cb76b6f23c841be2c1b8c2629a681e593fb",
+   "Printings": [
+    {
+     "SourcePrintingID": "BT5-103",
+     "SetCode": "BT5",
+     "SetName": "BT5",
+     "CollectorNumber": "BT5-103",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "name": "A Blazing Storm of Metal!",
+      "cardnumber": "BT5-103"
+     },
+     "SourceImageIDs": [
+      "BT5-103:front"
+     ],
+     "PrintingID": "printing_a13b9ee583b3c4ca749b35093ac23520d75bdf45741fa75adb028f249e5c2de5"
+    }
+   ]
+  }
+ ]
+}

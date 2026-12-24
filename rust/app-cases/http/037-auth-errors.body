@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script src="/static/js/i18n.js?[..]" defer></script>
+    <script src="/static/js/theme.js?[..]"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title data-i18n>Rcard Misprint Encyclopedia</title>
+    <link rel="stylesheet" href="/static/css/tailwind.css?[..]">
+    <script src="/static/js/alpine.min.js?[..]" defer></script>
+    <script src="/static/js/dialogs.js?[..]" defer></script>
+    <script src="/static/js/htmx.min.js?[..]"></script>
+    <link rel="icon" type="image/png" href="/static/img/favicon-32.png?[..]">
+    <link rel="stylesheet" href="/static/css/styles.css?[..]">
+    <meta name="theme-color" content="#050505">
+    <meta name="csrf-token" content="[..]">
+</head>
+
+<body class="min-h-dvh overflow-x-hidden"
+    hx-headers='{"X-CSRF-Token": "[..]"}'>
+    <header class="app-header"
+        style="padding-top: env(safe-area-inset-top)">
+        <div class="flex items-center justify-between px-4 h-16 w-full max-w-6xl mx-auto">
+            <a href="/" class="flex items-center gap-2.5 min-h-11">
+                <img src="/static/img/logo-128.webp?[..]" alt="" class="w-8 h-8">
+                <span data-i18n class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">Rcard</span>
+            </a>
+            <a data-i18n href="/auth" class="btn-ghost -mr-2 text-sm">Sign in</a>
+        </div>
+    </header>
+    <main id="main-content" class="px-4 py-8 sm:py-10 w-full max-w-6xl mx-auto">
+        <div class="app-page" x-data="{ showSubmitErrorModal: false, submitError: '', reportsLoading: false, reportsError: '' }"
+    @htmx:before-request="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = true; reportsError = '' }"
+    @htmx:after-request="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = false; if ($event.detail.successful) { const focusId = $event.detail.elt.closest('[data-misprint-clear]') ? 'misprint-query' : 'misprint-results'; requestAnimationFrame(() => document.getElementById(focusId)?.focus()) } }"
+    @htmx:response-error="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = false; reportsError = 'Could not load reports. Try again.' }"
+    @htmx:send-error="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = false; reportsError = 'Could not connect. Check your connection and try again.' }">
+    <div class="page-header">
+        <div>
+            <h2 data-i18n class="page-title">Misprints</h2>
+            <p data-i18n class="page-description">Printing errors, miscuts, and holo shifts reported by collectors. Entries and value estimates are community contributions.</p>
+        </div>
+        
+    </div>
+
+    <form data-i18n-attrs="aria-label" id="misprint-search" data-misprint-query method="get" action="/errors" hx-get="/errors" hx-target="#main-content"
+        hx-sync="#main-content:replace" hx-push-url="true"
+        class="card flex flex-wrap items-end gap-3 p-3" role="search" aria-label="Filter misprints">
+        <label class="relative min-w-0 basis-full grow sm:basis-48">
+            <span data-i18n class="sr-only">Search misprints</span>
+            <span class="material-symbols-outlined pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xl text-zinc-500 dark:text-zinc-400">search</span>
+            <input data-i18n-attrs="placeholder" type="search" id="misprint-query" x-ref="misprintSearch" name="q" value="" maxlength="200"
+                class="form-control pl-11" placeholder="Search all reports">
+        </label>
+        <label class="min-w-0 grow basis-40"><span data-i18n class="sr-only">Error type</span><select name="type" class="form-control">
+            <option data-i18n value="all" selected>All error types</option>
+            <option data-i18n value="miscut">Miscut</option>
+            <option data-i18n value="ink">Ink error</option>
+            <option data-i18n value="holo">Holo shift</option>
+        </select></label>
+        <button data-i18n type="submit" :disabled="reportsLoading" class="btn-primary grow sm:grow-0">Search</button>
+        
+    </form>
+
+    <p data-i18n x-show="reportsLoading" x-cloak role="status" aria-live="polite" class="text-sm text-zinc-600 dark:text-zinc-300">Loading reports…</p>
+    <p data-i18n x-show="reportsError" x-cloak x-text="reportsError" role="alert" class="rounded-xl border border-red-500/40 bg-red-950/70 p-3 text-sm text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+    <p id="misprint-results" tabindex="-1" class="text-sm text-zinc-600 dark:text-zinc-300"><span data-i18n>Showing</span> 0 <span data-i18n>reports</span>.</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" :aria-busy="reportsLoading">
+        
+        <div class="col-span-full py-1 sm:py-12">
+            <div class="empty-state" role="status" aria-live="polite">
+            <div class="empty-state-icon">
+                <span class="material-symbols-outlined text-3xl">find_in_page</span>
+            </div>
+            
+            <h3 data-i18n class="font-display text-xl font-bold text-zinc-100">Nothing documented yet</h3>
+            <p data-i18n class="mt-2 max-w-sm text-sm leading-6 text-zinc-600 dark:text-zinc-300">Share a printing error you have found. Your report will appear in the public community catalog.</p>
+            
+            <button data-i18n type="button" x-ref="submitErrorTrigger" class="btn-primary mt-6" @click="submitError = ''; showSubmitErrorModal = true; $nextTick(() => $refs.errorCardId.focus())"><span class="material-symbols-outlined" aria-hidden="true">add</span>Add the first report</button>
+            
+            
+            </div>
+        </div>
+        
+    </div>
+
+    
+
+    
+    <div x-show="showSubmitErrorModal" x-cloak @keydown.escape.window="if (showSubmitErrorModal) { showSubmitErrorModal = false; $nextTick(() => $refs.submitErrorTrigger?.focus()) }"
+        class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/75 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="submit-error-title">
+        <div class="card w-full sm:max-w-md rounded-b-none sm:rounded-b-2xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto"
+            style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom))"
+            @click.outside="showSubmitErrorModal = false; $nextTick(() => $refs.submitErrorTrigger?.focus())">
+            <div class="flex items-center justify-between">
+                <div><h3 data-i18n id="submit-error-title" class="font-display text-xl font-bold text-zinc-100">Report a misprint</h3></div>
+                <button data-i18n-attrs="aria-label" type="button" @click="showSubmitErrorModal = false; $nextTick(() => $refs.submitErrorTrigger?.focus())" aria-label="Close submission dialog"
+                    class="btn-ghost -mr-2 min-h-11 px-2">
+                    <span class="material-symbols-outlined text-lg">close</span>
+                </button>
+            </div>
+            <form hx-post="/errors/submit" hx-swap="none" @htmx:before-request="submitError = ''"
+                @htmx:after-request="if ($event.detail.successful) { showSubmitErrorModal = false; const reportsURL = window.location.pathname === '/errors' ? window.location.pathname + window.location.search : '/errors'; htmx.ajax('GET', reportsURL, { target: '#main-content', source: document.body }); $nextTick(() => $refs.submitErrorTrigger?.focus()) } else { submitError = $event.detail.xhr.responseText.trim() || 'Unable to submit misprint' }"
+                class="mt-5 space-y-4">
+                <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+                <p data-i18n x-show="submitError" x-text="submitError" role="alert" aria-live="assertive"
+                    class="rounded-xl bg-red-950/70 border border-red-500/40 px-3.5 py-3 text-sm font-medium text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+                <div>
+                    <label data-i18n for="error-card-id" class="label">Exact catalog ID</label>
+                    <input data-i18n-attrs="placeholder" id="error-card-id" x-ref="errorCardId" type="text" name="card_id" required placeholder="e.g. swsh4-19" aria-describedby="error-card-id-help" class="input">
+                    <p data-i18n id="error-card-id-help" class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Use the ID shown with your scan result. A card name alone will not identify its printing.</p>
+                </div>
+                <div>
+                    <label data-i18n for="error-type" class="label">Error type</label>
+                    <input data-i18n-attrs="placeholder" id="error-type" name="error_type" required placeholder="Miscut, ink error, holoshift…"
+                        class="input">
+                </div>
+                <div>
+                    <label data-i18n for="error-description" class="label">Description</label>
+                    <textarea data-i18n-attrs="placeholder" id="error-description" name="description" required rows="3" maxlength="800" placeholder="Describe what differs from a standard copy"
+                        class="input min-h-24 py-2.5"></textarea>
+                </div>
+                <div>
+                    <label data-i18n for="error-multiplier" class="label">Estimated market multiplier</label>
+                    <input id="error-multiplier" type="number" name="multiplier" value="1" min="0.01" max="100" step="0.01" required
+                        class="input">
+                </div>
+                <p data-i18n class="rounded-xl bg-amber-950/40 border border-amber-500/30 px-3 py-2 text-sm leading-6 text-amber-300"><strong data-i18n>This report becomes public immediately.</strong> Check the card ID, compare with a standard copy, and describe what differs. Reports are not reviewed before publication.</p>
+                <button data-i18n type="submit" class="btn-primary w-full min-h-12 text-base">Publish report</button>
+            </form>
+        </div>
+    </div>
+    
+</div>
+
+    </main>
+    <div x-data="{ toasts: [] }" x-cloak role="status" aria-live="polite" aria-atomic="true"
+        @notify.window="toasts.push({ id: Date.now(), msg: $event.detail.msg, type: $event.detail.type }); setTimeout(() => toasts.shift(), 3000)"
+        class="fixed top-4 inset-x-4 z-[100] flex flex-col items-center gap-2 pointer-events-none">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-transition.duration.300ms class="card px-4 py-3 shadow-lg flex items-center gap-3 w-full max-w-sm"
+                :class="toast.type === 'error' ? 'border-red-500' : 'border-red-500/40'">
+                <span class="material-symbols-outlined text-lg"
+                    :class="toast.type === 'error' ? 'text-red-500' : 'text-red-400'"
+                    x-text="toast.type === 'error' ? 'error' : 'check_circle'"></span>
+                <p data-i18n class="text-sm font-semibold" x-text="toast.msg"></p>
+            </div>
+        </template>
+    </div>
+</body>
+
+</html>

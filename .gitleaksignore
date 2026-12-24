@@ -7,3 +7,5 @@ e2080c7e30848a8a171b40e8f0332c75bce1d8c1:scripts/container-smoke.sh:generic-api-
 # actions/cache name line in the gitleaks workflow, not a secret. Surfaced once
 # the default ruleset was enabled via useDefault in .gitleaks.toml.
 3d91dceed8d951d575738fc367e8b17334fc78c0:.github/workflows/gitleaks.yml:generic-api-key:33
+825e0caf0c1860da77332d631999e7138105fff4:rust/harness/mint/main.go:generic-api-key:42
+f016984e5885a0d571dbfb86e66423133c1adaaf:rust/testdata/gocookie/main.go:generic-api-key:16

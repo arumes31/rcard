@@ -1,0 +1,89 @@
+{
+ "Source": "altered",
+ "Game": "altered",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "ALT_CORE_A_AX_22_C",
+   "Name": "Mechanical Training",
+   "SetCode": "CORE",
+   "SetName": "Beyond the Gates",
+   "CollectorNumber": "BTG-021-C-EN",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Common",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "ALT_CORE_A_AX_22_C:front",
+     "Kind": "front",
+     "URL": "https://cdn.alteredcore.org/cards/en/CORE/ALT_CORE_A_AX_22_C.webp"
+    }
+   ],
+   "Metadata": {
+    "id": "alt-card-1",
+    "reference": "ALT_CORE_A_AX_22_C",
+    "name": "Mechanical Training",
+    "collectorNumber": "BTG-021-C-EN",
+    "imagePath": "https://images.example/card.jpg",
+    "cardSet": {
+     "id": "",
+     "reference": "CORE",
+     "name": "Beyond the Gates",
+     "code": "BTG"
+    },
+    "rarity": {
+     "id": "",
+     "reference": "COMMON",
+     "name": "Common"
+    },
+    "allImagePath": null
+   },
+   "CardID": "card_ee9d72979f0ac52b40db1f2d990527010624433dfdfc53ffd40006052a463fdb",
+   "Printings": [
+    {
+     "SourcePrintingID": "ALT_CORE_A_AX_22_C",
+     "SetCode": "CORE",
+     "SetName": "Beyond the Gates",
+     "CollectorNumber": "BTG-021-C-EN",
+     "Rarity": "Common",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "id": "alt-card-1",
+      "reference": "ALT_CORE_A_AX_22_C",
+      "name": "Mechanical Training",
+      "collectorNumber": "BTG-021-C-EN",
+      "imagePath": "https://images.example/card.jpg",
+      "cardSet": {
+       "id": "",
+       "reference": "CORE",
+       "name": "Beyond the Gates",
+       "code": "BTG"
+      },
+      "rarity": {
+       "id": "",
+       "reference": "COMMON",
+       "name": "Common"
+      },
+      "allImagePath": null
+     },
+     "SourceImageIDs": [
+      "ALT_CORE_A_AX_22_C:front"
+     ],
+     "PrintingID": "printing_3aa6450625865524b3553b994a9e473f369091dfe4f4374409b0e89a2d1cdb75"
+    }
+   ]
+  }
+ ]
+}

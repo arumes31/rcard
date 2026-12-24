@@ -1,0 +1,55 @@
+{
+ "Source": "shadowverse_evolve",
+ "Game": "shadowverse_evolve",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "BP20-008EN",
+   "Name": "Eradicating Arrow",
+   "SetCode": "BP20",
+   "SetName": "BP20",
+   "CollectorNumber": "BP20-008EN",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Gold",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BP20-008EN:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:33963/wordpress/wp-content/images/cardlist/BP20/BP20-008EN.png"
+    }
+   ],
+   "Metadata": {
+    "detail_href": "/cards/?cardno=BP20-008EN\u0026view=text"
+   },
+   "CardID": "card_52259968be893e0817f891c49969287d3e2c054688a7de030d9026d2b5518294",
+   "Printings": [
+    {
+     "SourcePrintingID": "BP20-008EN",
+     "SetCode": "BP20",
+     "SetName": "BP20",
+     "CollectorNumber": "BP20-008EN",
+     "Rarity": "Gold",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "BP20-008EN:front"
+     ],
+     "PrintingID": "printing_09a83dbcd25a4f9f2d037df81e04cf2f2f9070b3f9b4ccf1ea59d7d97bce0e0a"
+    }
+   ]
+  }
+ ]
+}

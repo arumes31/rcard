@@ -28,7 +28,7 @@ section for retry and cancellation behavior.
 
 ### Claude AI Card Detection & Prompt Caching
 
-Pokget integrates the Anthropic Claude API for high-precision, zero-hallucination card detection across 6 supported TCGs (Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece, Disney Lorcana, Weiß Schwarz).
+Rcard integrates the Anthropic Claude API for high-precision, zero-hallucination card detection across 6 supported TCGs (Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece, Disney Lorcana, Weiß Schwarz).
 
 - **Default Model:** `claude-sonnet-5-5` (Recommended).
   - *Cost Efficiency:* ~5x cheaper than Opus ($3.00/Mtok input, $0.30/Mtok cache read vs $15.00/Mtok input, $1.50/Mtok cache read).
@@ -62,7 +62,7 @@ at `pokget_db:5432` with `DB_SSLMODE=disable`; this applies only to the bundled
 database. The native-only database settings in the template do not override it.
 There is no default database password: Compose refuses to start while
 `DB_PASSWORD` is blank. Set a unique password explicitly.
-`APP_PORT` sets both sides of the published application port. `POKGET_IMAGE` is
+`APP_PORT` sets both sides of the published application port. `RCARD_IMAGE` is
 used only by the GHCR file; use a published tag or digest for reproducible updates.
 PR builds verify images but do not publish them to `latest`.
 
@@ -129,7 +129,8 @@ sync disabled unless intentionally maintaining that older import path.
 
 ## Native processes
 
-`go run ./cmd/pokget` reads process environment variables, not a dotenv file.
+The native binary (`cargo run --release --manifest-path rust/Cargo.toml`) reads
+process environment variables, not a dotenv file.
 Use your process manager or explicitly export values. If you source a file in a
 shell, it must be a trusted, shell-compatible file; quote values containing shell
 metacharacters. Set all required database values plus `SESSION_KEY`.

@@ -14,7 +14,7 @@
         get ready() { return Boolean(this.myPortfolioId) && this.validValue(this.myOffer) && this.validValue(this.theirOffer) },
         summary() {
             return [
-                'Pokget Trade Summary',
+                'Rcard Trade Summary',
                 'Generated: ' + new Date().toISOString(),
                 'You give: ' + this.myCard,
                 'Portfolio item: ' + this.myPortfolioId,
@@ -23,7 +23,7 @@
                 'You receive: ' + (this.theirCards || 'Not specified'),
                 'Their value: {{ .CurrencySymbol }}' + Number(this.theirOffer || 0).toFixed(2),
                 'Difference: {{ .CurrencySymbol }}' + this.difference.toFixed(2),
-                'This private summary is generated locally and is not stored by Pokget.'
+                'This private summary is generated locally and is not stored by Rcard.'
             ].join('\n');
         },
         async copySummary() {
@@ -42,7 +42,7 @@
             const url = URL.createObjectURL(new Blob([this.summary()], { type: 'text/plain' }));
             const link = document.createElement('a');
             link.href = url;
-            link.download = 'pokget-trade-' + new Date().toISOString().slice(0, 10) + '.txt';
+            link.download = 'rcard-trade-' + new Date().toISOString().slice(0, 10) + '.txt';
             link.click();
             URL.revokeObjectURL(url);
             $dispatch('notify', { msg: 'Trade log downloaded', type: 'success' });

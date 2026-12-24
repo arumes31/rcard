@@ -1,0 +1,69 @@
+{
+ "Source": "duel_masters",
+ "Game": "duel_masters",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "DM-09-16/55",
+   "Name": "Abduction Charger",
+   "SetCode": "DM-09",
+   "SetName": "DM-09 Fatal Brood",
+   "CollectorNumber": "16/55",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Rare",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": null,
+   "Metadata": {
+    "name": "Abduction Charger",
+    "civilizations": [
+     "Water"
+    ],
+    "cost": 7,
+    "power": "",
+    "type": "Spell",
+    "text": "Choose up to 2 creatures",
+    "printings": [
+     {
+      "set": "DM-09 Fatal Brood",
+      "id": "16/55",
+      "rarity": "Rare",
+      "illustrator": "",
+      "flavor": ""
+     }
+    ]
+   },
+   "CardID": "card_f181e0873a4d9e62a39d4297fbd02a50830898c59991e7f9754f82331fbbdf8c",
+   "Printings": [
+    {
+     "SourcePrintingID": "DM-09-16/55",
+     "SetCode": "DM-09",
+     "SetName": "DM-09 Fatal Brood",
+     "CollectorNumber": "16/55",
+     "Rarity": "Rare",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": {
+      "set": "DM-09 Fatal Brood",
+      "id": "16/55",
+      "rarity": "Rare",
+      "illustrator": "",
+      "flavor": ""
+     },
+     "SourceImageIDs": null,
+     "PrintingID": "printing_b5af649796f503bc19aa46bbc909ccb020665b4077d6dd52097e92619274ccd5"
+    }
+   ]
+  }
+ ]
+}

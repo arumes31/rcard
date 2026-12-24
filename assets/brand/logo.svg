@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c1d95"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d28d9"/><stop offset="1" stop-color="#a21caf"/></linearGradient>
+    <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c026d3"/><stop offset="1" stop-color="#7e22ce"/></linearGradient>
+    <linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f3ff" stop-opacity=".85"/><stop offset="1" stop-color="#a78bfa" stop-opacity=".55"/></linearGradient>
+  </defs>
+  <g transform="translate(250 215) scale(.8)">
+    <rect x="-80" y="-120" width="160" height="230" rx="18" fill="url(#a)" transform="rotate(-36 0 150)"/>
+    <rect x="-80" y="-120" width="160" height="230" rx="18" fill="url(#b)" transform="rotate(-18 0 150)"/>
+    <rect x="-80" y="-120" width="160" height="230" rx="18" fill="url(#c)" transform="rotate(0 0 150)"/>
+    <rect x="-80" y="-120" width="160" height="230" rx="18" fill="url(#d)" stroke="#fff" stroke-opacity=".7" stroke-width="3" transform="rotate(16 0 150)"/>
+    <text x="0" y="52" transform="rotate(16 0 150)" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="150" fill="#4c1d95">R</text>
+  </g>
+  <text x="250" y="455" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="78" letter-spacing="10" fill="#3b0764">RCARD</text>
+</svg>

@@ -1,0 +1,175 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script src="/static/js/i18n.js?[..]" defer></script>
+    <script src="/static/js/theme.js?[..]"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title data-i18n>Settings | Rcard</title>
+    <link rel="stylesheet" href="/static/css/tailwind.css?[..]">
+    <script src="/static/js/alpine.min.js?[..]" defer></script>
+    <script src="/static/js/htmx.min.js?[..]"></script>
+    <link rel="icon" type="image/png" href="/static/img/favicon-32.png?[..]">
+    <link rel="stylesheet" href="/static/css/styles.css?[..]">
+</head>
+
+<body class="min-h-dvh text-zinc-900 dark:text-zinc-100 overflow-x-hidden">
+    <div class="w-full max-w-3xl mx-auto px-4 py-6 space-y-6"
+        style="padding-top: max(1.5rem, env(safe-area-inset-top)); padding-bottom: max(1.5rem, env(safe-area-inset-bottom))">
+        
+        <header class="flex items-center gap-2">
+            <a data-i18n-attrs="aria-label" href="/" class="btn-ghost -ml-2 min-h-11 px-2" aria-label="Back to vault">
+                <span class="material-symbols-outlined">arrow_back</span>
+            </a>
+            <h1 data-i18n class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Rcard</h1>
+        </header>
+
+        
+<div id="settings-content" class="app-page max-w-3xl">
+    <div class="page-header">
+        <div><h2 data-i18n class="page-title">Settings</h2><p data-i18n class="page-description">Manage your display preferences, sharing, and account.</p></div>
+    </div>
+    <div class="card p-5 sm:p-6">
+        <h3 data-i18n class="text-lg font-bold text-zinc-100 mb-2">Appearance</h3>
+        <p data-i18n id="theme-description" class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 leading-relaxed">Follow your device’s appearance or choose a theme. Your selection is saved in this browser.</p>
+        <label data-i18n for="theme-select" class="label">Theme</label>
+        <select id="theme-select" data-theme-select class="input" aria-describedby="theme-description">
+            <option data-i18n value="system" selected>System</option>
+            <option data-i18n value="light">Light</option>
+            <option data-i18n value="dark">Dark</option>
+        </select>
+    </div>
+    <div class="card p-5 sm:p-6">
+        <h3 data-i18n class="text-lg font-bold text-zinc-100 mb-2">Language</h3>
+        <p data-i18n id="language-description" class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 leading-relaxed">Choose the app language. Card names and your own content stay unchanged.</p>
+        <label data-i18n for="language-select" class="label">App language</label>
+        <select id="language-select" data-language-select class="input" aria-describedby="language-description">
+            <option value="de" lang="de" selected>Deutsch</option>
+            <option value="en" lang="en">English</option>
+        </select>
+    </div>
+    <div class="card p-5 sm:p-6">
+        <h3 data-i18n class="text-lg font-bold text-zinc-100 mb-2">Display currency</h3>
+        <p data-i18n class="text-sm text-zinc-500 dark:text-zinc-400 mb-6 leading-relaxed">Select your primary currency for market valuations and price display. This affects all portfolios and binders.</p>
+
+        <form hx-post="/settings" hx-target="#settings-content" hx-swap="outerHTML" class="space-y-4">
+            <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+            <div class="currency-options">
+                <label class="relative cursor-pointer group">
+                    <input type="radio" name="currency" value="EUR" class="peer sr-only" >
+                    <div class="p-4 rounded-xl border border-red-500/25 bg-[#0a0a0c]/85 transition-colors group-hover:border-red-500/50 group-hover:bg-red-950/20 peer-checked:border-red-500 peer-checked:bg-red-950/50 peer-checked:shadow-[0_0_12px_rgba(239,68,68,0.25)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-red-500">
+                        <div class="currency-option-content">
+                            <span class="text-2xl font-bold text-zinc-400">€</span>
+                            <div>
+                                <p data-i18n class="text-sm font-bold text-zinc-100">Euro</p>
+                                <p data-i18n class="text-xs text-zinc-400 dark:text-zinc-300">Default</p>
+                            </div>
+                        </div>
+                    </div>
+                </label>
+
+                <label class="relative cursor-pointer group">
+                    <input type="radio" name="currency" value="USD" class="peer sr-only" checked>
+                    <div class="p-4 rounded-xl border border-red-500/25 bg-[#0a0a0c]/85 transition-colors group-hover:border-red-500/50 group-hover:bg-red-950/20 peer-checked:border-red-500 peer-checked:bg-red-950/50 peer-checked:shadow-[0_0_12px_rgba(239,68,68,0.25)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-red-500">
+                        <div class="currency-option-content">
+                            <span class="text-2xl font-bold text-red-400 font-mono">$</span>
+                            <div>
+                                <p data-i18n class="text-sm font-bold text-zinc-100">US Dollar</p>
+                                <p data-i18n class="text-xs text-zinc-400 dark:text-zinc-300">International</p>
+                            </div>
+                        </div>
+                    </div>
+                </label>
+            </div>
+
+            <button data-i18n type="submit" class="btn-primary w-full min-h-12 text-base">
+                Save currency
+            </button>
+        </form>
+    </div>
+
+    <div class="card p-5 sm:p-6">
+        <h3 data-i18n class="text-lg font-bold text-zinc-100 mb-2">Public vault</h3>
+        <p data-i18n class="text-sm text-zinc-500 dark:text-zinc-400 mb-4">Share only portfolio cards you explicitly mark public.</p>
+        <form hx-post="/settings/public-profile" hx-target="#settings-content" hx-swap="outerHTML" class="space-y-4">
+            <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+            <label data-i18n class="flex items-center gap-2.5 min-h-11 text-sm font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer">
+                <input type="checkbox" name="is_public_profile" value="true" 
+                    class="w-5 h-5 accent-red-600">
+                Enable public profile
+            </label>
+            
+            <button data-i18n type="submit" class="btn-secondary w-full">Save sharing settings</button>
+        </form>
+    </div>
+
+    <div class="card p-5 sm:p-6">
+        <h3 data-i18n class="text-lg font-bold text-zinc-100 mb-2">Account</h3>
+        <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 break-words"><span data-i18n>Signed in as</span> harness@example.test</p>
+        <form hx-post="/settings/change-password" hx-swap="none" class="space-y-4"
+            hx-on::response-error="this.querySelector('[role=alert]').textContent = event.detail.xhr.responseText">
+            <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+            <div>
+                <label data-i18n for="current-password" class="label">Current password</label>
+                <input id="current-password" type="password" name="current_password" autocomplete="current-password" required
+                    class="input">
+            </div>
+            <div>
+                <label data-i18n for="new-password" class="label">New password</label>
+                <input id="new-password" type="password" name="new_password" autocomplete="new-password" minlength="12" required
+                    class="input">
+            </div>
+            <div>
+                <label data-i18n for="confirm-password" class="label">Confirm new password</label>
+                <input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" required
+                    class="input">
+            </div>
+            <p data-i18n role="alert" aria-live="assertive" class="empty:hidden rounded-xl bg-red-950/70 border border-red-500/40 px-3.5 py-3 text-sm font-medium text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+            <button data-i18n type="submit" class="btn-secondary w-full">
+                Change password
+            </button>
+        </form>
+    </div>
+
+    <div class="card p-5 sm:p-6">
+        <h3 data-i18n class="text-lg font-bold text-zinc-100 mb-2">Delete account</h3>
+        <p data-i18n class="text-sm text-zinc-500 dark:text-zinc-400 mb-4">This permanently removes your account, collection, wantlist and photos. It cannot be undone.</p>
+        <form hx-post="/settings/delete-account" hx-swap="none" class="space-y-4"
+            data-i18n-attrs="hx-confirm" hx-confirm="Delete your account and all of its data?"
+            hx-on::response-error="this.querySelector('[role=alert]').textContent = event.detail.xhr.responseText">
+            <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+            <div>
+                <label data-i18n for="delete-password" class="label">Current password</label>
+                <input id="delete-password" type="password" name="current_password" autocomplete="current-password" required
+                    class="input">
+            </div>
+            <p data-i18n role="alert" aria-live="assertive" class="empty:hidden rounded-xl bg-red-950/70 border border-red-500/40 px-3.5 py-3 text-sm font-medium text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+            <button data-i18n type="submit" class="btn-danger w-full">
+                Delete account
+            </button>
+        </form>
+    </div>
+</div>
+
+    </div>
+
+    
+    <div x-data="{ toasts: [] }" x-cloak role="status" aria-live="polite" aria-atomic="true"
+         @notify.window="toasts.push({ id: Date.now(), msg: $event.detail.msg, type: $event.detail.type }); setTimeout(() => toasts.shift(), 3000)"
+         class="fixed top-4 inset-x-4 z-[100] flex flex-col items-center gap-2 pointer-events-none">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-transition.duration.300ms class="card px-4 py-3 shadow-lg flex items-center gap-3 border-l-4 w-full max-w-sm"
+                :class="toast.type === 'error' ? 'border-red-500' : 'border-red-500/40'">
+                <span class="material-symbols-outlined text-lg"
+                    :class="toast.type === 'error' ? 'text-red-600 dark:text-red-300' : 'text-red-400 font-mono'"
+                    x-text="toast.type === 'error' ? 'error' : 'check_circle'"></span>
+                <p data-i18n class="text-sm font-semibold" x-text="toast.msg"></p>
+            </div>
+        </template>
+    </div>
+</body>
+
+</html>

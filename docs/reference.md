@@ -1,4 +1,4 @@
-# Pokget reference
+# Rcard reference
 
 [Back to the README](../README.md)
 
@@ -6,17 +6,17 @@
 
 | Layer | Technology |
 | :--- | :--- |
-| Server | Go 1.27.5, `net/http` with gorilla/mux, sessions and CSRF; built with `CGO_ENABLED=0` |
-| Views | Server-rendered `html/template`, HTMX 2.0 and Alpine 3.17, Tailwind CSS 4.3 |
+| Server | Rust (edition 2024): axum, tokio, sqlx; static musl binaries. Sessions, CSRF cookies and templates stay compatible with the retired Go server |
+| Views | Server-rendered Go-`html/template`-compatible templates (`rust/src/gotmpl.rs`), HTMX 2.0 and Alpine 3.17, Tailwind CSS 4.3 |
 | Client | Vanilla JavaScript, installable PWA with a service worker; every asset is served locally |
-| Database | PostgreSQL 18, plain SQL migrations (golang-migrate) |
-| Recognition | Claude Vision on the server, perceptual hashes (goimagehash) as the tie-break |
-| Tooling | Node.js 26 for asset builds and JavaScript tests, chromedp for browser tests, Docker and GitHub Actions |
+| Database | PostgreSQL 18, plain SQL migrations (golang-migrate compatible runner) |
+| Recognition | Claude Vision on the server, perceptual hashes (a bit-exact goimagehash port) as the tie-break |
+| Tooling | Node.js 26 for asset builds and JavaScript tests, chromiumoxide (headless Chromium) for browser tests, Docker and GitHub Actions |
 
 ## 🧱 Project architecture
 
 <p align="center">
-  <img src="../assets/readme/architecture.svg" width="100%" alt="Architecture: the browser PWA talks to one Go container. Requests pass security middleware, then handlers and services; background workers sync catalog, images and prices. The container stores data in PostgreSQL 18 and calls the Claude API and public catalog and price feeds.">
+  <img src="../assets/readme/architecture.svg" width="100%" alt="Architecture: the browser PWA talks to one Rust container. Requests pass security middleware, then handlers and services; background workers sync catalog, images and prices. The container stores data in PostgreSQL 18 and calls the Claude API and public catalog and price feeds.">
 </p>
 
 One process serves the UI and runs the background workers. A request passes the
@@ -30,14 +30,16 @@ session's `user_id`.
 
 | Path | Responsibility |
 | :--- | :--- |
-| `cmd/pokget` | The server: routes, middleware wiring, workers, health endpoints. |
-| `cmd/catalog`, `cmd/pricegaps`, `cmd/scan_matrix`, `cmd/ui_scan_test` | Operator and verification tools: catalog sync, price coverage, detection accuracy, end-to-end scan. |
-| `internal/auth` | Middleware, hashing, rate limiting, session management. |
-| `internal/handlers` | HTMX-driven logic for dashboard, scan API and sharing. |
-| `internal/service` | Claude card detection, pHash tie-break, prices, LLM binder naming, mailer. |
-| `internal/catalog` | Versioned multi-TCG catalog, reference-image storage and fingerprints. |
-| `internal/worker` | Background catalog, image and price synchronization. |
-| `internal/db`, `migrations/` | Connection handling and SQL migrations. |
+| `rust/src/main.rs`, `routes.rs`, `server.rs` | The server: routes, middleware wiring, workers, health endpoints. |
+| `rust/src/bin/` | Operator and verification tools: `catalog` (catalog sync), `pricegaps` (price coverage), `scan_matrix` (detection accuracy), `ui_scan` (end-to-end scan through the web UI). |
+| `rust/src/auth.rs`, `session.rs`, `csrf.rs` | Middleware, hashing, rate limiting, sessions and CSRF. |
+| `rust/src/handlers/` | HTMX-driven logic for dashboard, scan API and sharing. |
+| `rust/src/scan/`, `service/`, `prices/` | Claude card detection, pHash tie-break, prices, LLM binder naming, mailer. |
+| `rust/src/catalog/` | Versioned multi-TCG catalog, reference-image storage and fingerprints. |
+| `rust/src/worker/`, `catalog_workers.rs` | Background catalog, image and price synchronization. |
+| `rust/src/db.rs`, `migrate.rs`, `migrations/` | Connection handling and SQL migrations. |
+| `rust/src/browser_tests/` | Rendered browser tests (headless Chromium). |
+| `rust/harness`, `rust/app-cases` | HTTP regression replay recorded from the retired Go app. |
 | `templates/`, `static/` | Views, JavaScript, CSS, fonts and the service worker. |
 | `scripts/` | Asset build, JavaScript tests, container smoke test, review helper. |
 
@@ -87,10 +89,10 @@ with physical printings of the same name.
 The application syncs on its own schedule. Operators can also run:
 
 ```bash
-go run ./cmd/catalog sync --game all --mode full
-go run ./cmd/catalog status
-go run ./cmd/catalog verify
-go run ./cmd/catalog images
+docker exec rcard_app ./catalog sync --game all --mode full
+docker exec rcard_app ./catalog status
+docker exec rcard_app ./catalog verify
+docker exec rcard_app ./catalog images
 ```
 
 The first full import can take substantial time and disk space because it downloads large catalogs and reference images. Public sources can change or be temporarily unavailable, and no free public source can guarantee every language, promotional printing, or future physical variant. Sync history and verification commands make such gaps visible.
@@ -138,13 +140,13 @@ so short-window ETA is an estimate, not a stable completion promise.
 | Scryfall | Magic (incl. foil and etched) | USD, EUR |
 | TCGdex | Pokémon, per card (hourly backfill, not a bulk export) | Cardmarket EUR, TCGplayer USD |
 | YGOPRODeck | Yu-Gi-Oh! | USD, EUR |
-| TCGCSV | the TCGplayer categories in `internal/service/price_bulk.go` | USD |
+| TCGCSV | the TCGplayer categories in `rust/src/prices/categories.rs` | USD |
 
 EUR for TCGplayer-only cards comes from the daily ECB rate and is marked as estimated.
 Altered and Duel Masters have no marketplace with public prices. Bulk exports (Scryfall,
 YGOPRODeck, TCGCSV) run at
 startup and every `PRICE_BULK_INTERVAL_HOURS` (default 24); tracked cards refresh every
-`PRICE_SYNC_INTERVAL_MINUTES` (default 60). `go run ./cmd/pricegaps` reports coverage per
+`PRICE_SYNC_INTERVAL_MINUTES` (default 60). `docker exec rcard_app ./pricegaps` reports coverage per
 game, language and rarity.
 
 ## 🔒 Security
@@ -168,7 +170,7 @@ build needs them, so template escaping is the XSS defence. See
 
 1. Work on the `test` branch; never commit to `main`.
 2. Run the relevant suites locally (see [Testing](#-testing)), push, and open a pull request against `main`.
-3. Wait for a green pipeline: unit and race shards, browser tests, lint, `gosec`/`govulncheck`, JavaScript asset tests and the container smoke test.
+3. Wait for a green pipeline: Rust tests, browser tests, `cargo clippy`, `cargo audit`, JavaScript asset tests and the container smoke test.
 4. Request a review with `node scripts/coderabbit-review.mjs --pr <number> --wait` and fix blocking findings before merging.
 5. Merge with `gh pr merge <pr> --merge`. The `main` pipeline builds and publishes the image to GHCR; deploy that image and check `/health/ready`.
 
@@ -176,7 +178,7 @@ build needs them, so template escaping is the XSS defence. See
 
 ## 📏 Coding standards
 
-* Go code passes `gofmt` and `golangci-lint`; SQL always uses placeholders, and every query on a user-owned row binds `user_id`.
+* Rust code passes `cargo test` and `cargo clippy --all-targets -- -D warnings`; SQL always uses placeholders, and every query on a user-owned row binds `user_id`.
 * Templates rely on `html/template` escaping: no `template.HTML`, no `x-html`, no user text inside Alpine expressions.
 * Static assets are hosted locally and referenced with `?v={{ .BuildVersion }}`; a test fails otherwise.
 * User-visible strings are translatable: `data-i18n` in templates and a German entry in `static/js/i18n.js`.
@@ -187,12 +189,15 @@ build needs them, so template escaping is the XSS defence. See
 
 | Suite | Command |
 | :--- | :--- |
-| Go unit tests | `go test -timeout=10m -count=1 ./...` |
-| Race detector | `go test -race -timeout=8m -count=1 ./internal/service` |
-| Browser (chromedp, needs `POKGET_CHROME_PATH`) | `go test -timeout=3m -count=1 -v ./cmd/ui_scan_test` |
+| Rust unit tests | `cargo test --locked --manifest-path rust/Cargo.toml` |
+| Lint | `cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings` |
+| Dependency advisories | `cargo audit` (in `rust/`) |
+| Browser (headless Chromium, `RCARD_CHROME_PATH` or `chromium` on `PATH`) | `cargo test --locked --manifest-path rust/Cargo.toml browser_tests:: -- --ignored --test-threads=1` |
+| Live catalog providers (network) | `RCARD_CATALOG_SOURCE=tcgdex cargo test --locked --manifest-path rust/Cargo.toml default_providers_live -- --ignored` |
+| HTTP regression replay (rust-anything) | see [rust/harness/README.md](../rust/harness/README.md) |
 | JavaScript, translations, asset build | `npm run build:static && npm run check:static && npm run test:static` |
-| Production container | `docker build -t pokget:verification . && bash scripts/container-smoke.sh pokget:verification` |
-| Price coverage gate | `go run ./cmd/pricegaps -fail-under-usd 80 -fail-under-eur 80` |
+| Production container | `docker build -t rcard:verification . && bash scripts/container-smoke.sh rcard:verification` |
+| Price coverage gate | `./pricegaps -fail-under-usd 80 -fail-under-eur 80` (in the container) |
 
 The container gate starts PostgreSQL on an isolated network, applies every migration,
 checks the application health and runtime dependencies, then verifies a complete
@@ -235,13 +240,14 @@ own bounded request budget; Ollama defaults to 128 output tokens. Keep the key i
 One captured image, end to end through the web UI:
 
 ```bash
-go run ./cmd/ui_scan_test --base-url http://localhost:18066 \
+RCARD_PASSWORD=<password> cargo run --release --manifest-path rust/Cargo.toml --bin ui_scan -- \
+  --base-url http://localhost:18066 \
   --fixture <captured-card-image> \
   --expected-id <canonical-card-id> \
   --expected-name <exact-card-name>
 ```
 
-`go run ./cmd/scan_matrix -game pokemon -per 10 -seed <n> -json` samples
+`cargo run --release --manifest-path rust/Cargo.toml --bin scan_matrix -- -game pokemon -per 10 -seed <n> -json` samples
 random catalog cards per language and runs them through the Claude detector
 against the real catalog (it needs the server's `DB_*` and `CLAUDE_*`
 environment). In JSON output, non-exact rows include the text the model read
@@ -258,3 +264,4 @@ matches it.
 Run `npm run test:translations` to check translation behavior and coverage. These checks also run in `npm run test:static` and CI. Mark interface text with `data-i18n` and accessibility text with `data-i18n-attrs="aria-label placeholder"`, then add German copy to `static/js/i18n.js`. Keep user content separate; use numbered placeholders for messages containing values. The coverage guard checks templates, authored JavaScript UI messages, and literal handler errors/notifications, and rejects missing translations or markers. Card names and personal content are not translated.
 
 </details>
+

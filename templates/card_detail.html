@@ -1,8 +1,8 @@
 <div class="app-page">
     <div class="flex items-center gap-2">
-        <button data-i18n-attrs="aria-label" type="button" hx-get="/dashboard" hx-target="#main-content" hx-push-url="/?view=home"
-            aria-label="Back to collection" class="btn-ghost min-h-11 px-2.5 -ml-2"
-            hx-on::before-request="window.dispatchEvent(new CustomEvent('pokget-view-change', { detail: { view: 'home' } }))">
+        <button data-i18n-attrs="aria-label title" type="button" hx-get="/dashboard" hx-target="#main-content" hx-push-url="/?view=home"
+            aria-label="Back to collection" title="Back to collection" class="btn-ghost min-h-11 px-2.5 -ml-2"
+            hx-on::before-request="window.dispatchEvent(new CustomEvent('rcard-view-change', { detail: { view: 'home' } }))">
             <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
         </button>
         <div class="min-w-0">
@@ -73,7 +73,7 @@
 
             <div class="flex flex-wrap gap-2">
                 {{ if .Item.BinderID }}
-                <a data-i18n href="/binders/{{ .Item.BinderID }}" hx-get="/binders/{{ .Item.BinderID }}" hx-target="#main-content" hx-push-url="/binders/{{ .Item.BinderID }}" class="btn-secondary">Open binder</a>
+                <a data-i18n href="/binders/{{ .Item.BinderID }}" hx-get="/binders/{{ .Item.BinderID }}" hx-target="#main-content" hx-push-url="/?view=binders&amp;binder={{ .Item.BinderID }}" class="btn-secondary">Open binder</a>
                 {{ end }}
                 <a data-i18n href="/?view=home" hx-get="/dashboard" hx-target="#main-content" hx-push-url="/?view=home" class="btn-secondary">Back to collection</a>
             </div>

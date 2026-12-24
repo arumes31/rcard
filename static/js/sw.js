@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_PREFIX = 'pokget-';
+const CACHE_PREFIX = 'rcard-';
 // The registration URL carries the build version, so a deploy installs a fresh
 // worker whose cache name differs and whose precache bypasses the HTTP/CDN
 // cache. Without this the cache-first strategy kept serving old assets.
@@ -51,7 +51,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const cacheNames = await caches.keys();
     await Promise.all(cacheNames
-      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+      .filter((name) => (name.startsWith(CACHE_PREFIX) || name.startsWith('pokget-')) && name !== CACHE_NAME)
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
       return cache.match(OFFLINE_URL)
-        || new Response('Pokget is offline.', {
+        || new Response('Rcard is offline.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
@@ -81,9 +81,11 @@ self.addEventListener('fetch', (event) => {
   if (!url.pathname.startsWith('/static/')) return;
 
   const cacheKey = url.pathname;
+  const requestedVersion = url.searchParams.get('v');
+  const versionMatches = !requestedVersion || requestedVersion === BUILD_VERSION;
   const cachePromise = caches.open(CACHE_NAME);
   const networkPromise = fetch(request).then(async (response) => {
-    if (response.ok) {
+    if (response.ok && versionMatches) {
       const cache = await cachePromise;
       await cache.put(cacheKey, response.clone());
     }
@@ -92,9 +94,11 @@ self.addEventListener('fetch', (event) => {
 
   event.waitUntil(networkPromise.then(() => undefined).catch(() => undefined));
   event.respondWith((async () => {
-    const cache = await cachePromise;
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
+    if (versionMatches) {
+      const cache = await cachePromise;
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    }
     try {
       return await networkPromise;
     } catch {

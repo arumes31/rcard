@@ -16,7 +16,7 @@ jobs:
   source:
     name: source (${{ matrix.source }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -27,22 +27,41 @@ jobs:
           - lorcanajson
           - weiss_official
           - ygoprodeck
+          - swudb
+          - fabcube
+          - digimoncardio
+          - gatcg
+          - altered
+          - sorcery
+          - dbs_official
+          - dbs_fusion_world_official
+          - unionarena_official
+          - gundam_official
+          - battlespirits_official
+          - wowtcg
+          - fftcg
+          - shadowverse_evolve
+          - godzilla
+          - universus
+          - cardfight_vanguard
+          - hololive
+          - duel_masters
+          - cookierun_braverse
+          - force_of_will
+          - wixoss
+          - alpha_clash
+          - riftbound
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Validate live provider contract
+        working-directory: rust
         env:
-          POKGET_CATALOG_SOURCE: ${{ matrix.source }}
-        run: >-
-          go test -tags=integration -count=1
-          -run '^TestDefaultProvidersLive$'
-          -timeout=5m -v ./internal/catalog/source
+          RCARD_CATALOG_SOURCE: ${{ matrix.source }}
+        run: cargo test --locked default_providers_live -- --ignored --nocapture

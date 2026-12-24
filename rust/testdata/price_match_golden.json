@@ -1,0 +1,459 @@
+[
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1",
+  "game": "pokemon",
+  "keys": [
+   "sv2|1"
+  ],
+  "name": "Bulbasaur",
+  "name_key": "sv2|bulbasaur",
+  "number": "001",
+  "number_only": "",
+  "set": "sv02",
+  "set_aliases": [
+   "sv02"
+  ],
+  "trimmed": "1"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1198",
+  "game": "pokemon",
+  "keys": [
+   "sv2|1198",
+   "sv2|1"
+  ],
+  "name": "Pikachu ex",
+  "name_key": "sv2|pikachuex",
+  "number": "001/198",
+  "number_only": "",
+  "set": "SV2",
+  "set_aliases": [
+   "SV2"
+  ],
+  "trimmed": "1198"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1",
+  "game": "universus",
+  "keys": [
+   "aot1|1"
+  ],
+  "name": "Eren",
+  "name_key": "aot1|eren",
+  "number": "001",
+  "number_only": "",
+  "set": "AOT01",
+  "set_aliases": [
+   "AOT01"
+  ],
+  "trimmed": "1"
+ },
+ {
+  "alias_code": [
+   "tmnt|45"
+  ],
+  "alias_name": [
+   "teenagemutantninjaturtles|45"
+  ],
+  "canonical": "45",
+  "game": "universus",
+  "keys": [
+   "tmnt1|45"
+  ],
+  "name": "Leonardo",
+  "name_key": "tmnt1|leonardo",
+  "number": "045",
+  "number_only": "",
+  "set": "TMNT01",
+  "set_aliases": [
+   "TMNT01"
+  ],
+  "trimmed": "45"
+ },
+ {
+  "alias_code": null,
+  "alias_name": [
+   "fairytailallfiredup|1"
+  ],
+  "canonical": "1",
+  "game": "universus",
+  "keys": [
+   "ft1|1"
+  ],
+  "name": "Natsu",
+  "name_key": "ft1|natsu",
+  "number": "001",
+  "number_only": "",
+  "set": "FT01",
+  "set_aliases": [
+   "FT01"
+  ],
+  "trimmed": "1"
+ },
+ {
+  "alias_code": [
+   "cps|12",
+   "cps|3"
+  ],
+  "alias_name": [
+   "capcomplatinumseries|12",
+   "capcomplatinumseries|3"
+  ],
+  "canonical": "123",
+  "game": "universus",
+  "keys": [
+   "platinum|12",
+   "platinum|3"
+  ],
+  "name": "Ryu",
+  "name_key": "platinum|ryu",
+  "number": "12 3",
+  "number_only": "",
+  "set": "PLATINUM",
+  "set_aliases": [
+   "PLATINUM"
+  ],
+  "trimmed": "123"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "bt41c",
+  "game": "digimon",
+  "keys": [
+   "bt4|bt41",
+   "bt4|1"
+  ],
+  "name": "Agumon",
+  "name_key": "bt4|agumon",
+  "number": "BT4-001 C",
+  "number_only": "",
+  "set": "BT-04",
+  "set_aliases": [
+   "BT-04"
+  ],
+  "trimmed": "bt41"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "bt2784sr",
+  "game": "digimon",
+  "keys": [
+   "bt27|bt2784",
+   "bt27|84"
+  ],
+  "name": "X",
+  "name_key": "",
+  "number": "BT27-084 SR",
+  "number_only": "bt2784",
+  "set": "BT27",
+  "set_aliases": [
+   "BT27"
+  ],
+  "trimmed": "bt2784"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "hbp11",
+  "game": "hololive",
+  "keys": [
+   "hbp1|hbp11",
+   "hbp1|1"
+  ],
+  "name": "Sora",
+  "name_key": "hbp1|sora",
+  "number": "hBP01-001",
+  "number_only": "",
+  "set": "hBP01",
+  "set_aliases": [
+   "hBP01"
+  ],
+  "trimmed": "hbp11"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1",
+  "game": "hololive",
+  "keys": [
+   "hbp1e|1",
+   "hbp1|1"
+  ],
+  "name": "AZKi",
+  "name_key": "hbp1e|azki",
+  "number": "001",
+  "number_only": "",
+  "set": "hBP01e",
+  "set_aliases": [
+   "hBP01e"
+  ],
+  "trimmed": "1"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "niks135e63sp",
+  "game": "weiss_schwarz",
+  "keys": [
+   "niks135|niks135e63sp",
+   "niks135|nik",
+   "niks135|niks135e63",
+   "niks135|e63"
+  ],
+  "name": "2B",
+  "name_key": "",
+  "number": "NIK/S135-E063SP",
+  "number_only": "niks135e63",
+  "set": "NIK/S135",
+  "set_aliases": [
+   "NIK/S135"
+  ],
+  "trimmed": "niks135e63"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1",
+  "game": "weiss_schwarz",
+  "keys": [
+   "knk|1"
+  ],
+  "name": "Ab",
+  "name_key": "",
+  "number": "001",
+  "number_only": "",
+  "set": "KNK/",
+  "set_aliases": [
+   "KNK/"
+  ],
+  "trimmed": "1"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "11h",
+  "game": "fftcg",
+  "keys": [
+   "opusi|11h",
+   "opusi|11"
+  ],
+  "name": "Cloud",
+  "name_key": "opusi|cloud",
+  "number": "1-001H",
+  "number_only": "",
+  "set": "Opus I",
+  "set_aliases": [
+   "Opus I"
+  ],
+  "trimmed": "11"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1",
+  "game": "pokemon",
+  "keys": [
+   "me1megaevolution|1"
+  ],
+  "name": "Mega Venusaur",
+  "name_key": "me1megaevolution|megavenusaur",
+  "number": "001",
+  "number_only": "",
+  "set": "ME01: Mega Evolution",
+  "set_aliases": [
+   "ME01: Mega Evolution",
+   "Mega Evolution"
+  ],
+  "trimmed": "1"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "p",
+  "game": "dm",
+  "keys": [
+   "dm|p"
+  ],
+  "name": "ナゾノクサ",
+  "name_key": "",
+  "number": "P",
+  "number_only": "",
+  "set": "DM",
+  "set_aliases": [
+   "DM"
+  ],
+  "trimmed": "p"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "1",
+  "game": "x",
+  "keys": [
+   "|1"
+  ],
+  "name": "妙蛙種子",
+  "name_key": "",
+  "number": "0001",
+  "number_only": "",
+  "set": "",
+  "set_aliases": null,
+  "trimmed": "1"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "6aajkegonghostcrabsbf",
+  "game": "x",
+  "keys": [
+   "me25|6aajkegonghostcrabsbf"
+  ],
+  "name": "  A  ",
+  "name_key": "",
+  "number": "006-aaj_kegon_ghost_crabs-b-f",
+  "number_only": "",
+  "set": "me02.5",
+  "set_aliases": [
+   "me02.5"
+  ],
+  "trimmed": "6aajkegonghostcrabsbf"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "",
+  "game": "x",
+  "keys": null,
+  "name": "",
+  "name_key": "",
+  "number": "  ",
+  "number_only": "",
+  "set": "SD012e",
+  "set_aliases": [
+   "SD012e"
+  ],
+  "trimmed": ""
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "12",
+  "game": "x",
+  "keys": [
+   "rgerset|12"
+  ],
+  "name": "Straße Über",
+  "name_key": "rgerset|straeber",
+  "number": "Ü12/ß",
+  "number_only": "",
+  "set": "Ärger-Set",
+  "set_aliases": [
+   "Ärger-Set"
+  ],
+  "trimmed": "12"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "00",
+  "game": "x",
+  "keys": [
+   "0|0"
+  ],
+  "name": "000",
+  "name_key": "",
+  "number": "000 000",
+  "number_only": "",
+  "set": "000",
+  "set_aliases": [
+   "000"
+  ],
+  "trimmed": "00"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "ss11s",
+  "game": "x",
+  "keys": [
+   "s|s1",
+   "s|1",
+   "s|1s"
+  ],
+  "name": "abc",
+  "name_key": "s|abc",
+  "number": "S S1 1S",
+  "number_only": "",
+  "set": "S",
+  "set_aliases": [
+   "S"
+  ],
+  "trimmed": "ss11"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "op11parallel",
+  "game": "x",
+  "keys": [
+   "op1|op11",
+   "op1|1"
+  ],
+  "name": "Monkey.D.Luffy",
+  "name_key": "op1|monkeydluffy",
+  "number": "OP01-001 Parallel",
+  "number_only": "",
+  "set": "op01",
+  "set_aliases": [
+   "op01"
+  ],
+  "trimmed": "op11parallel"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "111",
+  "game": "x",
+  "keys": [
+   "|111",
+   "|1"
+  ],
+  "name": "Foo: Bar",
+  "name_key": "",
+  "number": "1/1/1",
+  "number_only": "",
+  "set": "  :  ",
+  "set_aliases": [
+   ":"
+  ],
+  "trimmed": "111"
+ },
+ {
+  "alias_code": null,
+  "alias_name": null,
+  "canonical": "e63s108sp",
+  "game": "x",
+  "keys": [
+   "a|e63s108sp",
+   "a|e63s",
+   "a|e63s108"
+  ],
+  "name": "Hogger",
+  "name_key": "a|hogger",
+  "number": "E063S/108SP",
+  "number_only": "e63s108",
+  "set": "A:",
+  "set_aliases": [
+   "A:"
+  ],
+  "trimmed": "e63s108"
+ }
+]

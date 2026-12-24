@@ -1,0 +1,97 @@
+{
+ "Source": "gundam_official",
+ "Game": "gundam",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "GD01-001",
+   "Name": "Gundam",
+   "SetCode": "GD01",
+   "SetName": "Newtype Rising [GD01]",
+   "CollectorNumber": "GD01-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "GD01-001:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:43099/images/cards/card/GD01-001.webp?261016"
+    }
+   ],
+   "Metadata": {
+    "package_id": "616101",
+    "visual_id": "GD01-001"
+   },
+   "CardID": "card_952c9b239d841e32a1716d52d4347ccb979f4de758595142794492df58c1c52d",
+   "Printings": [
+    {
+     "SourcePrintingID": "GD01-001",
+     "SetCode": "GD01",
+     "SetName": "Newtype Rising [GD01]",
+     "CollectorNumber": "GD01-001",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "GD01-001:front"
+     ],
+     "PrintingID": "printing_cccd4e6fc89e57e8c2ead6649230038086fdbb3ddb5900c4f76cbb5b53774376"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "GD01-001_p1",
+   "Name": "Gundam",
+   "SetCode": "GD01",
+   "SetName": "Newtype Rising [GD01]",
+   "CollectorNumber": "GD01-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "GD01-001_p1:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:43099/images/cards/card/GD01-001_p1.webp?261016"
+    }
+   ],
+   "Metadata": {
+    "package_id": "616101",
+    "visual_id": "GD01-001_p1"
+   },
+   "CardID": "card_e21e04562e08e08473ccdc28e6bfb5b5ca7e2e0ea24e0625515c02cb6aff51c0",
+   "Printings": [
+    {
+     "SourcePrintingID": "GD01-001_p1",
+     "SetCode": "GD01",
+     "SetName": "Newtype Rising [GD01]",
+     "CollectorNumber": "GD01-001",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Parallel",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "GD01-001_p1:front"
+     ],
+     "PrintingID": "printing_26584b9c975ea2f4c528fac2196db2cb66c9fe46ba9a7680d70304b8c1a059d8"
+    }
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-# Fast pre-push validation script for pokget
+# Fast pre-push validation script for rcard
 echo "==> Running pre-push checks..."
 
 # 1. Check for conflict markers / trailing whitespace across pushed commits

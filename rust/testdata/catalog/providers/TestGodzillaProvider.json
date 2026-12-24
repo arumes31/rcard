@@ -1,0 +1,77 @@
+{
+ "Source": "godzilla",
+ "Game": "godzilla",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "ESC01-002",
+   "Name": "Godzilla(1995)",
+   "SetCode": "SCS01",
+   "SetName": "Sleeve \u0026 Card Set Ink-Brushed Monster Rampage",
+   "CollectorNumber": "ESC01-002",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "SR",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "ESC01-002:front",
+     "Kind": "front",
+     "URL": "https://en.godzilla-cardgame.com/wordpress/wp-content/images/cardlist/SCS01/ESC01-002_ol.png"
+    }
+   ],
+   "Metadata": {
+    "id": 877,
+    "picture": "SCS01/ESC01-002_ol.png",
+    "card_number": "ESC01-002",
+    "card_name": "Godzilla(1995)",
+    "card_kind": "Monster",
+    "rare": "SR",
+    "expansion": "SCS01",
+    "expansion_name": "Sleeve \u0026 Card Set Ink-Brushed Monster Rampage",
+    "color": "Blue",
+    "text": "Play up to 1 rank 3 or lower battle card",
+    "step_icon": null
+   },
+   "CardID": "card_70db77c1f497c662337fc93b4ff174f47b47ebd4caea8d51cf5ab9d7038885af",
+   "Printings": [
+    {
+     "SourcePrintingID": "ESC01-002",
+     "SetCode": "SCS01",
+     "SetName": "Sleeve \u0026 Card Set Ink-Brushed Monster Rampage",
+     "CollectorNumber": "ESC01-002",
+     "Rarity": "SR",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": {
+      "id": 877,
+      "picture": "SCS01/ESC01-002_ol.png",
+      "card_number": "ESC01-002",
+      "card_name": "Godzilla(1995)",
+      "card_kind": "Monster",
+      "rare": "SR",
+      "expansion": "SCS01",
+      "expansion_name": "Sleeve \u0026 Card Set Ink-Brushed Monster Rampage",
+      "color": "Blue",
+      "text": "Play up to 1 rank 3 or lower battle card",
+      "step_icon": null
+     },
+     "SourceImageIDs": [
+      "ESC01-002:front"
+     ],
+     "PrintingID": "printing_bdf9302ceb691dc733e32f4acbdca906cce701f2dd3285a5630dfc53b3a092e2"
+    }
+   ]
+  }
+ ]
+}

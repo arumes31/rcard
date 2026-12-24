@@ -1,0 +1,69 @@
+{
+ "Source": "cookierun_braverse",
+ "Game": "cookie_run",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "717968",
+   "Name": "Langue de Chat Cookie",
+   "SetCode": "BS12",
+   "SetName": "Festival Arena",
+   "CollectorNumber": "BS12-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "C",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "717968:front",
+     "Kind": "front",
+     "URL": "https://tcgplayer-cdn.tcgplayer.com/product/717968_200w.jpg"
+    }
+   ],
+   "Metadata": {
+    "productId": 717968,
+    "name": "Langue de Chat Cookie",
+    "cleanName": "Langue de Chat Cookie",
+    "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/717968_200w.jpg",
+    "groupId": 24886,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "BS12-001"
+     }
+    ]
+   },
+   "CardID": "card_dbc862de3bfbbec1313001e6f8bd6edc18797c46a6060fc18bfb9fa8bdf65777",
+   "Printings": [
+    {
+     "SourcePrintingID": "717968",
+     "SetCode": "BS12",
+     "SetName": "Festival Arena",
+     "CollectorNumber": "BS12-001",
+     "Rarity": "C",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "717968:front"
+     ],
+     "PrintingID": "printing_79c8955fb2c0d563e5349ba9366769cb24f2b635b1c99ba8026aca3d15743cf0"
+    }
+   ]
+  }
+ ]
+}

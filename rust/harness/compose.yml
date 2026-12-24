@@ -1,0 +1,42 @@
+# Parity harness: throwaway Postgres + the app under test on an internal network
+# (no internet: workers fail harmlessly, answers stay deterministic).
+#   APP_IMAGE=rcard:local docker compose -p rcard-harness up -d
+name: rcard-harness
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: harness
+      POSTGRES_PASSWORD: harness-only-password
+      POSTGRES_DB: rcard_harness
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harness -d rcard_harness"]
+      interval: 2s
+      retries: 30
+    tmpfs: [/var/lib/postgresql]
+    networks: [harness]
+  app:
+    image: ${APP_IMAGE:-rcard:local}
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      APP_PORT: "18066"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: harness
+      DB_PASSWORD: harness-only-password
+      DB_NAME: rcard_harness
+      DB_SSLMODE: disable
+      SESSION_KEY: harness-session-key-harness-session-key-0001
+      SECURE_COOKIES: "false"
+      BASE_URL: http://app:18066
+      CLAUDE_ENABLED: "false"
+      CATALOG_ENABLED: "false"
+      CATALOG_IMAGES_ENABLED: "false"
+      LOG_FORMAT: text
+      TZ: UTC
+    tmpfs: [/app/data:uid=10001]
+    networks: [harness]
+networks:
+  harness:
+    internal: true

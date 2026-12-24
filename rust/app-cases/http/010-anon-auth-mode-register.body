@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script src="/static/js/i18n.js?[..]" defer></script>
+    <script src="/static/js/theme.js?[..]"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title data-i18n>Rcard | Sign in</title>
+    <link rel="stylesheet" href="/static/css/tailwind.css?[..]">
+    <script src="/static/js/alpine.min.js?[..]" defer></script>
+    <script src="/static/js/htmx.min.js?[..]"></script>
+    <link rel="icon" type="image/png" href="/static/img/favicon-32.png?[..]">
+    <link rel="stylesheet" href="/static/css/styles.css?[..]">
+    <link rel="stylesheet" href="/static/css/auth.css?[..]">
+    <meta name="theme-color" content="#050505">
+    <link rel="manifest" href="/static/manifest.json?[..]">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Rcard">
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js?[..]', { scope: '/' })
+                    .catch((error) => console.warn('Service worker registration failed', error));
+            });
+        }
+    </script>
+</head>
+
+<body class="auth-page">
+    <main id="main-content" class="auth-main">
+        <link rel="stylesheet" href="/static/css/auth.css?[..]">
+<link rel="stylesheet" href="/static/css/auth-pack.css?[..]">
+<link rel="stylesheet" href="/static/css/pack-navigation.css?[..]">
+<script src="/static/js/auth.js?[..]" defer></script>
+<script src="/static/js/auth-art.js?[..]" defer></script>
+<script src="/static/js/pack-navigation.js?[..]" defer></script>
+<script src="/static/js/auth-pack.js?[..]" defer></script>
+
+<template id="auth-pack-template">
+    <section data-i18n-attrs="aria-label" class="pack-opening" data-pack-opening role="dialog" aria-modal="true" aria-label="Entering your collection" tabindex="-1">
+        <div class="pack-backdrop" aria-hidden="true"></div>
+        <p data-i18n class="pack-status" role="status">Welcome back. Entering your collection.</p>
+        <div class="pack-stage" aria-hidden="true">
+            <div class="pack-aura"></div>
+            <div class="pack-position pack-stack">
+                <div class="pack-card pack-side pack-card-one">
+<div class="pack-card-back"><div class="pack-back-border"></div><img src="/static/img/logo-128.webp?[..]" alt="" width="64" height="64"><span data-i18n>Rcard</span></div>
+</div>
+                <div class="pack-card pack-side pack-card-two">
+<div class="pack-card-back"><div class="pack-back-border"></div><img src="/static/img/logo-128.webp?[..]" alt="" width="64" height="64"><span data-i18n>Rcard</span></div>
+</div>
+                <div class="pack-card pack-side pack-card-four">
+<div class="pack-card-back"><div class="pack-back-border"></div><img src="/static/img/logo-128.webp?[..]" alt="" width="64" height="64"><span data-i18n>Rcard</span></div>
+</div>
+                <div class="pack-card pack-side pack-card-five">
+<div class="pack-card-back"><div class="pack-back-border"></div><img src="/static/img/logo-128.webp?[..]" alt="" width="64" height="64"><span data-i18n>Rcard</span></div>
+</div>
+                <div class="pack-card pack-hero"><div class="pack-flipper">
+                    
+<div class="pack-card-back"><div class="pack-back-border"></div><img src="/static/img/logo-128.webp?[..]" alt="" width="64" height="64"><span data-i18n>Rcard</span></div>
+
+                    <div class="pack-card-front"><div class="pack-hero-art"></div><div class="pack-welcome"><span data-i18n>Welcome back</span><strong data-i18n>Your collection<br>awaits.</strong></div><div class="pack-hero-foil"></div></div>
+                </div></div>
+            </div>
+            <div class="pack-position"><div class="pack-wrapper">
+                <div class="pack-piece pack-body-left">
+<div class="pack-print">
+    <span class="pack-seal pack-seal-top"></span>
+    <div data-i18n class="pack-wordmark"><img src="/static/img/logo-128.webp?[..]" alt="" width="22" height="22">Rcard</div>
+    <div class="pack-illustration"></div>
+    <div class="pack-lettering"><strong data-i18n>Your collection<br>awaits.</strong><span data-i18n>THE COLLECTOR’S ENTRANCE</span></div>
+    <span class="pack-holo-strip"></span>
+    <span class="pack-seal pack-seal-bottom"></span>
+    <span class="pack-specular"></span>
+</div>
+</div>
+                <div class="pack-piece pack-body-right">
+<div class="pack-print">
+    <span class="pack-seal pack-seal-top"></span>
+    <div data-i18n class="pack-wordmark"><img src="/static/img/logo-128.webp?[..]" alt="" width="22" height="22">Rcard</div>
+    <div class="pack-illustration"></div>
+    <div class="pack-lettering"><strong data-i18n>Your collection<br>awaits.</strong><span data-i18n>THE COLLECTOR’S ENTRANCE</span></div>
+    <span class="pack-holo-strip"></span>
+    <span class="pack-seal pack-seal-bottom"></span>
+    <span class="pack-specular"></span>
+</div>
+</div>
+                <div class="pack-piece pack-top">
+<div class="pack-print">
+    <span class="pack-seal pack-seal-top"></span>
+    <div data-i18n class="pack-wordmark"><img src="/static/img/logo-128.webp?[..]" alt="" width="22" height="22">Rcard</div>
+    <div class="pack-illustration"></div>
+    <div class="pack-lettering"><strong data-i18n>Your collection<br>awaits.</strong><span data-i18n>THE COLLECTOR’S ENTRANCE</span></div>
+    <span class="pack-holo-strip"></span>
+    <span class="pack-seal pack-seal-bottom"></span>
+    <span class="pack-specular"></span>
+</div>
+</div>
+                <div class="pack-tear-light"></div>
+            </div></div>
+            <div class="pack-fragments">
+                <i style="--x:-115px;--y:-145px;--r:-130deg"></i><i style="--x:100px;--y:-160px;--r:160deg"></i>
+                <i style="--x:-130px;--y:-65px;--r:80deg"></i><i style="--x:125px;--y:-80px;--r:-100deg"></i>
+                <i style="--x:-85px;--y:70px;--r:210deg"></i><i style="--x:105px;--y:100px;--r:260deg"></i>
+                <i style="--x:-50px;--y:-180px;--r:-220deg"></i><i style="--x:60px;--y:-125px;--r:300deg"></i>
+            </div>
+            <div class="pack-impact"></div>
+        </div>
+        <p data-i18n class="pack-caption">Entering your collection<span data-i18n class="pack-escape-hint">Press Esc to skip</span></p>
+    </section>
+</template>
+
+<div class="auth-experience" x-data="{ mode: 'login', signupAttempted: false, resendDisabled: false, countdown: 0 }">
+    <section data-i18n-attrs="aria-label" class="auth-showcase" aria-label="Your collection starts here">
+        <div class="auth-card-scene" data-foil-scene aria-hidden="true">
+            <div class="auth-orbit"></div>
+            <span class="auth-dust auth-dust-one"></span><span class="auth-dust auth-dust-two"></span>
+            <div class="auth-collectible auth-card-left">
+                <div class="auth-card-face">
+                    <div class="auth-card-art" data-art-position="0"></div>
+                    <div class="auth-card-top"><span data-i18n>NO. 018</span><span data-i18n>RARE</span></div>
+                    <div class="auth-card-caption">
+                        <span data-i18n data-card-name="0">Tidal prism</span>
+                        <small data-i18n>RCARD ORIGINALS <svg viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width=".8"><path d="m10 1 5 5-5 5-5-5Z"/><path d="m4 3-3 3 3 3m12-6 3 3-3 3"/></svg></small>
+                    </div>
+                    <div class="auth-card-reflection"></div>
+                </div>
+            </div>
+            <div class="auth-collectible auth-card-right">
+                <div class="auth-card-face">
+                    <div class="auth-card-art" data-art-position="2"></div>
+                    <div class="auth-card-top"><span data-i18n>NO. 032</span><span data-i18n>EPIC</span></div>
+                    <div class="auth-card-caption">
+                        <span data-i18n data-card-name="2">Solstice</span>
+                        <small data-i18n>RCARD ORIGINALS <svg viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width=".8"><path d="m10 1 5 5-5 5-5-5Z"/><path d="m4 3-3 3 3 3m12-6 3 3-3 3"/></svg></small>
+                    </div>
+                    <div class="auth-card-reflection"></div>
+                </div>
+            </div>
+            <div class="auth-collectible auth-card-hero">
+                <div class="auth-card-face">
+                    <div class="auth-card-art" data-art-position="1"></div>
+                    <div class="auth-card-top"><span data-i18n>NO. 001</span><span data-i18n>LEGENDARY</span></div>
+                    <div class="auth-card-caption">
+                        <span data-i18n data-card-name="1">Aurora shard</span>
+                        <small data-i18n>RCARD ORIGINALS <svg viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width=".8"><path d="m10 1 5 5-5 5-5-5Z"/><path d="m4 3-3 3 3 3m12-6 3 3-3 3"/></svg></small>
+                    </div>
+                    <div class="auth-card-reflection"></div>
+                </div>
+            </div>
+        </div>
+        <div class="auth-showcase-copy">
+            <h2 data-i18n>Every card.<br>A new discovery.</h2>
+            <p data-i18n>The thrill of the find. The joy of a complete set.<br>A home for the cards that mean something to you.</p>
+            <div data-i18n class="auth-series-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="m12 3 3 6 6 3-6 3-3 6-3-6-6-3 6-3Z"/></svg>Collect. Discover. Complete.</div>
+        </div>
+    </section>
+    <section class="auth-panel" aria-labelledby="auth-title">
+        <header class="auth-brand">
+            <div class="auth-wordmark"><img src="/static/img/logo-128.webp?[..]" alt="" width="56" height="56"><span data-i18n>Rcard</span></div>
+            <p data-i18n>Your collection, in your pocket.</p>
+        </header>
+        <div class="auth-heading"><h1 data-i18n id="auth-title" x-text="mode === 'login' ? 'Welcome back.' : 'Start your collection.'">Welcome back.</h1><p data-i18n x-text="mode === 'login' ? 'Sign in. Pick up where you left off.' : 'A home for every card you collect.'">Sign in. Pick up where you left off.</p></div>
+        
+        <div data-i18n-attrs="aria-label" class="auth-tabs" role="tablist"
+            aria-label="Account access">
+            <button data-i18n type="button" id="login-tab" role="tab" aria-controls="login-panel"
+                :tabindex="mode === 'login' ? 0 : -1"
+                @keydown.arrow-right.prevent="mode = 'register'; $nextTick(() => document.getElementById('register-tab').focus())"
+                @keydown.arrow-left.prevent="mode = 'register'; $nextTick(() => document.getElementById('register-tab').focus())"
+                :aria-selected="(mode === 'login').toString()"
+                @click="mode = 'login'; signupAttempted = false"
+                class="auth-tab"
+                :class="mode === 'login' ? 'is-active' : ''">
+                Sign in
+            </button>
+            <button data-i18n type="button" id="register-tab" role="tab" aria-controls="register-panel"
+                :tabindex="mode === 'register' ? 0 : -1"
+                @keydown.arrow-right.prevent="mode = 'login'; $nextTick(() => document.getElementById('login-tab').focus())"
+                @keydown.arrow-left.prevent="mode = 'login'; $nextTick(() => document.getElementById('login-tab').focus())"
+                :aria-selected="(mode === 'register').toString()"
+                @click="mode = 'register'"
+                class="auth-tab"
+                :class="mode === 'register' ? 'is-active' : ''">
+                Create account
+            </button>
+        </div>
+
+        <form id="login-panel" role="tabpanel" aria-labelledby="login-tab" x-show="mode === 'login'" hx-post="/auth/login" hx-target="#main-content" hx-sync="this:drop" hx-disabled-elt="find button[type='submit']" hx-request='{"timeout":30000}' data-auth-form aria-busy="false" class="auth-form">
+            <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+            <div data-i18n id="auth-error" role="alert" aria-live="assertive" tabindex="-1" class="auth-error"></div>
+            <div class="auth-field">
+ <input id="login-email" class="input" placeholder=" " type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="username" enterkeyhint="next" name="email" required />
+ <label data-i18n for="login-email">Email address</label>
+
+            </div>
+            <div class="auth-field" x-data="{ show: false }">
+ <input id="login-password" class="input" placeholder=" " type="password" :type="show ? 'text' : 'password'" autocomplete="current-password" enterkeyhint="send" name="password" required />
+ <label data-i18n for="login-password">Password</label>
+ <button data-i18n-attrs="aria-label" type="button" class="auth-password-toggle" @click="show = !show" :aria-label="show ? 'Hide password' : 'Show password'" :aria-pressed="show.toString()" aria-controls="login-password" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path x-show="show" d="m3 3 18 18"/></svg></button>
+            </div>
+            <label class="auth-remember"><input type="checkbox" name="remember"><span data-i18n>Remember me</span></label>
+            <button type="submit" class="btn-primary auth-submit">
+ <span data-i18n class="auth-submit-idle">Sign in<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></span>
+ <span data-i18n class="auth-submit-pending" role="status"><span class="auth-spinner" aria-hidden="true"></span>Signing in…</span>
+ <span data-i18n class="auth-submit-success"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Welcome back</span>
+            </button>
+            <p data-i18n class="auth-switch">New collector? <button data-i18n type="button" @click="mode = 'register'; $nextTick(() => document.getElementById('register-email').focus())">Create account</button></p>
+        </form>
+        <form id="register-panel" role="tabpanel" aria-labelledby="register-tab" x-show="mode === 'register'" x-cloak hx-post="/auth/register" hx-target="#main-content" hx-sync="this:drop" hx-disabled-elt="find button[type='submit']" hx-request='{"timeout":30000}' data-auth-form aria-busy="false" class="auth-form">
+            <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+            <div data-i18n id="auth-register-error" role="alert" aria-live="assertive" tabindex="-1" class="auth-error"></div>
+            <div class="auth-field">
+ <input id="register-email" class="input" placeholder=" " type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="email" enterkeyhint="next" name="email" required />
+ <label data-i18n for="register-email">Email address</label>
+
+            </div>
+            <div class="auth-field" x-data="{ show: false }">
+ <input id="register-password" class="input" placeholder=" " type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" enterkeyhint="next" name="password" minlength="12" required />
+ <label data-i18n for="register-password">Password</label>
+ <button data-i18n-attrs="aria-label" type="button" class="auth-password-toggle" @click="show = !show" :aria-label="show ? 'Hide password' : 'Show password'" :aria-pressed="show.toString()" aria-controls="register-password" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path x-show="show" d="m3 3 18 18"/></svg></button>
+            </div>
+            <div class="auth-field" x-data="{ show: false }">
+ <input id="register-confirm-password" class="input" placeholder=" " type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" enterkeyhint="send" name="confirm_password" required />
+ <label data-i18n for="register-confirm-password">Confirm password</label>
+ <button data-i18n-attrs="aria-label" type="button" class="auth-password-toggle" @click="show = !show" :aria-label="show ? 'Hide password' : 'Show password'" :aria-pressed="show.toString()" aria-controls="register-confirm-password" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path x-show="show" d="m3 3 18 18"/></svg></button>
+            </div>
+            <button type="submit" class="btn-primary auth-submit" @click="signupAttempted = true">
+ <span data-i18n class="auth-submit-idle">Create account<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></span>
+ <span data-i18n class="auth-submit-pending" role="status"><span class="auth-spinner" aria-hidden="true"></span>Creating account…</span>
+            </button>
+            <p data-i18n class="auth-switch">Already a collector? <button data-i18n type="button" @click="mode = 'login'; signupAttempted = false; $nextTick(() => document.getElementById('login-email').focus())">Sign in</button></p>
+        </form>
+        
+        <div x-show="signupAttempted && mode === 'register'" x-cloak class="mt-4 text-center">
+            <p data-i18n class="auth-muted">Didn't receive the email?</p>
+            <button @click="
+                if (!resendDisabled) {
+                    resendDisabled = true;
+                    countdown = 300;
+                    let timer = setInterval(() => {
+                        countdown--;
+                        if (countdown <= 0) {
+                            clearInterval(timer);
+                            resendDisabled = false;
+                        }
+                    }, 1000);
+
+                    const emailInput = document.getElementById('register-email');
+                    const csrfToken = document.getElementsByName('gorilla.csrf.Token')[0]?.value;
+                    const formData = new FormData();
+                    formData.append('email', emailInput ? emailInput.value : '');
+                    if (csrfToken) formData.append('gorilla.csrf.Token', csrfToken);
+                    fetch('/auth/resend', { method: 'POST', body: formData }).then(res => {
+                        if (res.ok) {
+                            $dispatch('notify', { msg: 'Verification email re-sent', type: 'success' });
+                        } else {
+                            $dispatch('notify', { msg: 'Rate limit reached, try later', type: 'error' });
+                        }
+                    });
+                }"
+                :disabled="resendDisabled"
+                class="btn-ghost auth-text-action">
+                <span data-i18n
+                    x-text="resendDisabled ? 'Retry in ' + Math.floor(countdown/60) + ':' + (countdown%60).toString().padStart(2, '0') : 'Resend email'"></span>
+            </button>
+        </div>
+    </section>
+    <footer class="auth-footer"><span data-i18n>© 2026 Rcard</span><span data-i18n>Made for the love of collecting.</span></footer>
+</div>
+
+
+    </main>
+
+    
+    <div x-data="{ show: false, msg: '', type: 'info' }"
+        @notify.window="show = true; msg = $event.detail.msg; type = $event.detail.type; setTimeout(() => show = false, 3000)"
+        x-show="show" x-transition x-cloak
+        class="fixed bottom-6 inset-x-4 z-50 flex justify-center pointer-events-none">
+        <div class="card px-4 py-3 shadow-lg"
+            :class="type === 'error' ? 'border-red-500' : 'border-red-500/40'">
+            <p data-i18n class="text-sm font-semibold text-zinc-100" role="status" x-text="msg"></p>
+        </div>
+    </div>
+</body>
+
+</html>

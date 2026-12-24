@@ -1,9 +1,9 @@
 // Cross-document blending is reserved for the completed login presentation.
 (() => {
-    if (document.pokgetPackNavigationReady) return;
-    document.pokgetPackNavigationReady = true;
+    if (document.rcardPackNavigationReady) return;
+    document.rcardPackNavigationReady = true;
     window.addEventListener('pageswap', (event) => {
-        if (!document.pokgetPackNavigation) event.viewTransition?.skipTransition();
+        if (!document.rcardPackNavigation) event.viewTransition?.skipTransition();
     });
     window.addEventListener('pagereveal', (event) => {
         if (!event.viewTransition) return;

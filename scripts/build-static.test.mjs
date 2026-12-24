@@ -7,7 +7,7 @@ import test from 'node:test';
 import { buildStatic } from './build-static.mjs';
 
 test('buildStatic minifies authored JavaScript and preserves other assets', async (t) => {
-  const workspace = await mkdtemp(path.join(os.tmpdir(), 'pokget-static-'));
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'rcard-static-'));
   const sourceDir = path.join(workspace, 'source');
   const outputDir = path.join(workspace, 'output');
   const sourceJavaScript = [

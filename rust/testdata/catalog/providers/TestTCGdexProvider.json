@@ -1,0 +1,58 @@
+{
+ "Source": "tcgdex",
+ "Game": "pokemon",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "set1-7",
+   "Name": "Example",
+   "SetCode": "set1",
+   "SetName": "Set One",
+   "CollectorNumber": "7",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": "2026-01-02T00:00:00Z",
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "set1-7:front",
+     "Kind": "front",
+     "URL": "https://images.example/card/high.webp"
+    }
+   ],
+   "Metadata": {
+    "id": "set1-7",
+    "localId": "7",
+    "name": "Example",
+    "image": "https://images.example/card"
+   },
+   "CardID": "card_3aa7bf29bdce4afbcedad68e749006fefd2dd44b5d41bd27f92b57a0d0c8f0f2",
+   "Printings": [
+    {
+     "SourcePrintingID": "set1-7",
+     "SetCode": "set1",
+     "SetName": "Set One",
+     "CollectorNumber": "7",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": "2026-01-02T00:00:00Z",
+     "Metadata": null,
+     "SourceImageIDs": [
+      "set1-7:front"
+     ],
+     "PrintingID": "printing_4a3a2fe62454a8a260d9ef7547685f8b475e82f519d7352ada7ed8fa7e5989d7"
+    }
+   ]
+  }
+ ]
+}

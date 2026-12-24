@@ -1,0 +1,68 @@
+{
+ "Source": "scryfall",
+ "Game": "magic",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "v1",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "paper",
+   "Name": "Lotus",
+   "SetCode": "vma",
+   "SetName": "Vintage",
+   "CollectorNumber": "4",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "rare",
+   "ReleasedAt": "2020-01-01T00:00:00Z",
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "paper:front",
+     "Kind": "front",
+     "URL": "https://images.example/lotus.jpg"
+    }
+   ],
+   "Metadata": {
+    "id": "paper",
+    "name": "Lotus",
+    "lang": "en",
+    "set": "vma",
+    "set_name": "Vintage",
+    "collector_number": "4",
+    "rarity": "rare",
+    "released_at": "2020-01-01",
+    "games": [
+     "paper"
+    ],
+    "image_uris": {
+     "normal": "https://images.example/lotus.jpg"
+    }
+   },
+   "CardID": "card_cfdc9cb0d1187d756bc97ea9970a101c68693c7e1773ae3b886dce1141ac250b",
+   "Printings": [
+    {
+     "SourcePrintingID": "paper",
+     "SetCode": "vma",
+     "SetName": "Vintage",
+     "CollectorNumber": "4",
+     "Rarity": "rare",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": "2020-01-01T00:00:00Z",
+     "Metadata": null,
+     "SourceImageIDs": [
+      "paper:front"
+     ],
+     "PrintingID": "printing_8e8dedcfe5f08a12638eced7fa1a1751f3542807bb1cd434d6b09ed7bd73d885"
+    }
+   ]
+  }
+ ]
+}

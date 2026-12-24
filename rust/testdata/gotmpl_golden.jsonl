@@ -1,0 +1,36 @@
+{"t":"<p>{{.N}}</p>","d":{"N":"<b>a&'\"+</b>"},"out":"<p>&lt;b&gt;a&amp;&#39;&#34;&#43;&lt;/b&gt;</p>"}
+{"t":"<a href=\"{{.U}}\">x</a>","d":{"U":"javascript:alert(1)"},"out":"<a href=\"#ZgotmplZ\">x</a>"}
+{"t":"<a href=\"/s?q={{.Q}}\">x</a>","d":{"Q":"a b&c/d?e"},"out":"<a href=\"/s?q=a%20b%26c%2fd%3fe\">x</a>"}
+{"t":"<a href=\"/x/{{.Q}}\">x</a>","d":{"Q":"a b&c/d?e"},"out":"<a href=\"/x/a%20b&amp;c/d?e\">x</a>"}
+{"t":"<a href=\"{{.A}}{{.B}}\">x</a>","d":{"A":"/p/","B":"a b?c"},"out":"<a href=\"/p/a%20b?c\">x</a>"}
+{"t":"<a href=\"{{.A}}?x={{.B}}\">x</a>","d":{"A":"/p a","B":"a b?c&d"},"out":"<a href=\"/p%20a?x=a%20b%3fc%26d\">x</a>"}
+{"t":"<a href='{{.A}}'>x</a>","d":{"A":"/p'a"},"out":"<a href='/p%27a'>x</a>"}
+{"t":"<img src={{.A}}>","d":{"A":"/a b"},"out":"<img src=/a%20b>"}
+{"t":"<div style=\"width: {{.W}}%\"></div>","d":{"W":40},"out":"<div style=\"width: 40%\"></div>"}
+{"t":"<div style=\"width: {{.W}}%\"></div>","d":{"W":"1;x"},"out":"<div style=\"width: ZgotmplZ%\"></div>"}
+{"t":"<div data-n=\"{{.N}}\" title=\"{{.N}}\" aria-label=\"{{.N}}\"></div>","d":{"N":"a\"<b>&"},"out":"<div data-n=\"a&#34;&lt;b&gt;&amp;\" title=\"a&#34;&lt;b&gt;&amp;\" aria-label=\"a&#34;&lt;b&gt;&amp;\"></div>"}
+{"t":"<div data-image=\"{{.N}}\" data-url=\"{{.N}}\"></div>","d":{"N":"javascript:x"},"out":"<div data-image=\"javascript:x\" data-url=\"#ZgotmplZ\"></div>"}
+{"t":"<meta name=\"csrf\" content=\"{{.N}}\">","d":{"N":"ab+/=="},"out":"<meta name=\"csrf\" content=\"ab&#43;/==\">"}
+{"t":"<input value=\"{{.N}}\">","d":{"N":"a\"b"},"out":"<input value=\"a&#34;b\">"}
+{"t":"<script>var x = '{{.N}}';</script>","d":{"N":"12'\"</script>&"},"out":"<script>var x = '12\\u0027\\u0022\\u003c\\/script\\u003e\\u0026';</script>"}
+{"t":"<script>navigator.serviceWorker.register('/sw.js?v={{ .N }}', { scope: '/' })</script>","d":{"N":"1797642482"},"out":"<script>navigator.serviceWorker.register('/sw.js?v=1797642482', { scope: '/' })</script>"}
+{"t":"<script>var n = {{.N}}; var s = {{.S}};</script>","d":{"N":42,"S":"a'b"},"out":"<script>var n =  42 ; var s = \"a'b\";</script>"}
+{"t":"<script>// c {{.N}}\nvar a = 1; /* b */ var b = \"{{.N}}\";</script>","d":{"N":"x"},"out":"<script>\nvar a = 1;   var b = \"x\";</script>"}
+{"t":"<style>/* c */ .a { color: red; }</style>","d":{},"out":"<style>  .a { color: red; }</style>"}
+{"t":"<!-- hidden {{.N}} --><p>a < b</p>","d":{"N":"x"},"out":"<p>a &lt; b</p>"}
+{"t":"<p>{{.F}} {{.G}} {{.H}} {{.I}}</p>","d":{"F":1000000.0,"G":0.5,"H":1e21,"I":0.00001},"out":"<p>1e&#43;06 0.5 1e&#43;21 1e-05</p>"}
+{"t":"{{printf \"%.2f\" .F}} {{printf \"%d\" .I}} {{printf \"%s-%v\" .S .I}}","d":{"F":2.345,"I":7,"S":"x"},"out":"2.35 7 x-7"}
+{"t":"{{range $i, $v := .L}}{{$i}}={{$v}};{{else}}none{{end}}|{{range .E}}x{{else}}empty{{end}}","d":{"L":["a","b"],"E":[]},"out":"0=a;1=b;|empty"}
+{"t":"{{- if eq .C \"USD\" }}u{{ else if eq .C \"EUR\" }}e{{ else }}x{{ end -}}|{{ if and .A .B }}ab{{ end }}|{{ or .Z .C }}","d":{"C":"EUR","A":true,"B":false,"Z":""},"out":"e||EUR"}
+{"t":"{{ with .M }}{{ .K }}{{ else }}none{{ end }}|{{ index .L 1 }}|{{ len .L }}|{{ not .A }}","d":{"M":{"K":"v"},"L":["a","b"],"A":false},"out":"v|b|2|true"}
+{"t":"{{ $x := 1 }}{{ if true }}{{ $x = 2 }}{{ end }}{{ $x }}|{{ define \"p\" }}[{{ . }}]{{ end }}{{ template \"p\" .C }}","d":{"C":"EUR"},"out":"2|[EUR]"}
+{"t":"{{ if lt .A 3 }}lt{{ end }}{{ if ge .A 3 }}ge{{ end }}{{ if ne .S \"x\" }}ne{{ end }}","d":{"A":5,"S":"y"},"out":"gene"}
+{"t":"<p x-data=\"{ open: {{.B}} }\" @click=\"go('{{.S}}')\" :class=\"{{.S}}\">{{.S}}</p>","d":{"B":true,"S":"a'b"},"out":"<p x-data=\"{ open: true }\" @click=\"go('a&#39;b')\" :class=\"a&#39;b\">a&#39;b</p>"}
+{"t":"<a hx-get=\"/x?view={{.S}}\" hx-push-url=\"/?view={{.S}}\">x</a>","d":{"S":"a b"},"out":"<a hx-get=\"/x?view=a b\" hx-push-url=\"/?view=a%20b\">x</a>"}
+{"t":"<div onclick=\"f({{.S}})\"></div>","d":{"S":"a'b"},"out":"<div onclick=\"f(&#34;a&#39;b&#34;)\"></div>"}
+{"t":"<textarea>{{.S}}</textarea><title>{{.S}}</title>","d":{"S":"<a&b>"},"out":"<textarea>&lt;a&amp;b&gt;</textarea><title>&lt;a&amp;b&gt;</title>"}
+{"t":"{{/* a comment */}}a  {{- /* trim */ -}}  b","d":{},"out":"ab"}
+{"t":"<p>{{.Missing}}|{{.M.Missing}}</p>","d":{"M":{}},"out":"<p>|</p>"}
+{"t":"<a onclick=\"f('{{.N}}')\">x</a>","d":{"N":"');alert(1);//"},"out":"<a onclick=\"f('\\u0027);alert(1);\\/\\/')\">x</a>"}
+{"t":"<a onclick='f(\"{{.N}}\", {{.N}})'>x</a>","d":{"N":"a\"b'c\\d"},"out":"<a onclick='f(\"a\\u0022b\\u0027c\\\\d\", &#34;a\\&#34;b&#39;c\\\\d&#34;)'>x</a>"}
+{"t":"<a onclick=\"f('a\\'b', {{.N}})\">x</a>","d":{"N":"x'y"},"out":"<a onclick=\"f('a\\'b', &#34;x&#39;y&#34;)\">x</a>"}

@@ -1,0 +1,19 @@
+[request]
+method = "GET"
+path = "/dashboard"
+
+[response]
+status = 303
+literal = ["header set-cookie"]
+optional_headers = []
+
+[response.headers]
+content-security-policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+content-type = "text/html; charset=utf-8"
+location = "/auth"
+permissions-policy = "camera=(self), microphone=(), geolocation=()"
+referrer-policy = "strict-origin-when-cross-origin"
+set-cookie = "_gorilla_csrf=[..]; Expires=[..]; Max-Age=43200; HttpOnly; SameSite=Lax, session=[..]; Path=/; Expires=[..]; Max-Age=0; Secure; SameSite=None"
+vary = "Cookie"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"

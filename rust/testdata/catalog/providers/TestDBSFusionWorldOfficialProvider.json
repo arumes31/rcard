@@ -1,0 +1,97 @@
+{
+ "Source": "dbs_fusion_world_official",
+ "Game": "dbs_fusion_world",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "FB11-123",
+   "Name": "Bardock",
+   "SetCode": "FB11",
+   "SetName": "BOOSTER PACK -BRIGHTNESS OF HOPE- [FB11]",
+   "CollectorNumber": "FB11-123",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "FB11-123:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:38233/images/cards/FB11-123.webp"
+    }
+   ],
+   "Metadata": {
+    "category_id": "583011",
+    "visual_id": "FB11-123"
+   },
+   "CardID": "card_89c366070a03f56a1918f9eda5c73238bc7a5b92096456ee9f1cedd9b303e8e8",
+   "Printings": [
+    {
+     "SourcePrintingID": "FB11-123",
+     "SetCode": "FB11",
+     "SetName": "BOOSTER PACK -BRIGHTNESS OF HOPE- [FB11]",
+     "CollectorNumber": "FB11-123",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "FB11-123:front"
+     ],
+     "PrintingID": "printing_b8083b96f40b8f2247c1e60906990add6f49cfb3f77d3263d83b92abed6ea9b6"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "FB11-123_p2",
+   "Name": "Bardock",
+   "SetCode": "FB11",
+   "SetName": "BOOSTER PACK -BRIGHTNESS OF HOPE- [FB11]",
+   "CollectorNumber": "FB11-123",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "FB11-123_p2:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:38233/images/cards/FB11-123_p2.webp"
+    }
+   ],
+   "Metadata": {
+    "category_id": "583011",
+    "visual_id": "FB11-123_p2"
+   },
+   "CardID": "card_0469a494e886ce26d14bc0f2fccb1966d1188f84bd54c27437e216da85f3cc5f",
+   "Printings": [
+    {
+     "SourcePrintingID": "FB11-123_p2",
+     "SetCode": "FB11",
+     "SetName": "BOOSTER PACK -BRIGHTNESS OF HOPE- [FB11]",
+     "CollectorNumber": "FB11-123",
+     "Rarity": "",
+     "Language": "en",
+     "Variant": "Parallel",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "FB11-123_p2:front"
+     ],
+     "PrintingID": "printing_da9898fdb80004e9cc5d9f01cd408da25e74ec44885ea2bb59da76aca7d7a0ec"
+    }
+   ]
+  }
+ ]
+}

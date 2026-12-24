@@ -1,0 +1,229 @@
+{
+ "Source": "sorcery",
+ "Game": "sorcery",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "cmt865x7l04ninwcyyju3668s",
+   "Name": "13 Treasures of Britain",
+   "SetCode": "004",
+   "SetName": "Arthurian Legends",
+   "CollectorNumber": "004-13_treasures_of_britain-b-s",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Unique",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "cmt865x7l04ninwcyyju3668s:front",
+     "Kind": "front",
+     "URL": "https://d27a44hjr9gen3.cloudfront.net/cards/004-13_treasures_of_britain-b-s.png"
+    }
+   ],
+   "Metadata": {
+    "id": "cmt865vva04mqnwcyrl8c2h8l",
+    "name": "13 Treasures of Britain",
+    "slug": "13_treasures_of_britain",
+    "engine": {
+     "type": "Artifact",
+     "category": "Spell",
+     "rarity": "Unique",
+     "slot": "",
+     "rules": ""
+    },
+    "printings": [
+     {
+      "id": "cmt865x7l04ninwcyyju3668s",
+      "slug": "004-13_treasures_of_britain-b-s",
+      "printedAt": "",
+      "set": {
+       "name": "Arthurian Legends",
+       "code": "004",
+       "releasedAt": ""
+      },
+      "meta": {
+       "finish": "Standard",
+       "product": "Booster",
+       "typeline": "A Unique collection of Relics",
+       "flavor": "",
+       "artist": {
+        "name": ""
+       }
+      }
+     },
+     {
+      "id": "cmt865wcd04n1nwcy6l8uye2o",
+      "slug": "004-13_treasures_of_britain-b-f",
+      "printedAt": "",
+      "set": {
+       "name": "Arthurian Legends",
+       "code": "004",
+       "releasedAt": ""
+      },
+      "meta": {
+       "finish": "Foil",
+       "product": "Booster",
+       "typeline": "A Unique collection of Relics",
+       "flavor": "",
+       "artist": {
+        "name": ""
+       }
+      }
+     }
+    ]
+   },
+   "CardID": "card_230133a4fdfbf19f50c417850086dfff400b6e4962f897a7e6ebb30474f86a74",
+   "Printings": [
+    {
+     "SourcePrintingID": "cmt865x7l04ninwcyyju3668s",
+     "SetCode": "004",
+     "SetName": "Arthurian Legends",
+     "CollectorNumber": "004-13_treasures_of_britain-b-s",
+     "Rarity": "Unique",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "id": "cmt865x7l04ninwcyyju3668s",
+      "slug": "004-13_treasures_of_britain-b-s",
+      "printedAt": "",
+      "set": {
+       "name": "Arthurian Legends",
+       "code": "004",
+       "releasedAt": ""
+      },
+      "meta": {
+       "finish": "Standard",
+       "product": "Booster",
+       "typeline": "A Unique collection of Relics",
+       "flavor": "",
+       "artist": {
+        "name": ""
+       }
+      }
+     },
+     "SourceImageIDs": [
+      "cmt865x7l04ninwcyyju3668s:front"
+     ],
+     "PrintingID": "printing_f2367cc2af25683432021e1d61cda002b49ded8e8c34807c2bb2f24e91d62243"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "cmt865wcd04n1nwcy6l8uye2o",
+   "Name": "13 Treasures of Britain",
+   "SetCode": "004",
+   "SetName": "Arthurian Legends",
+   "CollectorNumber": "004-13_treasures_of_britain-b-f",
+   "Language": "en",
+   "Variant": "Foil",
+   "Rarity": "Unique",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "cmt865wcd04n1nwcy6l8uye2o:front",
+     "Kind": "front",
+     "URL": "https://d27a44hjr9gen3.cloudfront.net/cards/004-13_treasures_of_britain-b-f.png"
+    }
+   ],
+   "Metadata": {
+    "id": "cmt865vva04mqnwcyrl8c2h8l",
+    "name": "13 Treasures of Britain",
+    "slug": "13_treasures_of_britain",
+    "engine": {
+     "type": "Artifact",
+     "category": "Spell",
+     "rarity": "Unique",
+     "slot": "",
+     "rules": ""
+    },
+    "printings": [
+     {
+      "id": "cmt865x7l04ninwcyyju3668s",
+      "slug": "004-13_treasures_of_britain-b-s",
+      "printedAt": "",
+      "set": {
+       "name": "Arthurian Legends",
+       "code": "004",
+       "releasedAt": ""
+      },
+      "meta": {
+       "finish": "Standard",
+       "product": "Booster",
+       "typeline": "A Unique collection of Relics",
+       "flavor": "",
+       "artist": {
+        "name": ""
+       }
+      }
+     },
+     {
+      "id": "cmt865wcd04n1nwcy6l8uye2o",
+      "slug": "004-13_treasures_of_britain-b-f",
+      "printedAt": "",
+      "set": {
+       "name": "Arthurian Legends",
+       "code": "004",
+       "releasedAt": ""
+      },
+      "meta": {
+       "finish": "Foil",
+       "product": "Booster",
+       "typeline": "A Unique collection of Relics",
+       "flavor": "",
+       "artist": {
+        "name": ""
+       }
+      }
+     }
+    ]
+   },
+   "CardID": "card_d6c1dc6514a69f40749aa1fa27c6a367e2be12b7ac684325174dc717bf43a21b",
+   "Printings": [
+    {
+     "SourcePrintingID": "cmt865wcd04n1nwcy6l8uye2o",
+     "SetCode": "004",
+     "SetName": "Arthurian Legends",
+     "CollectorNumber": "004-13_treasures_of_britain-b-f",
+     "Rarity": "Unique",
+     "Language": "en",
+     "Variant": "Foil",
+     "ReleasedAt": null,
+     "Metadata": {
+      "id": "cmt865wcd04n1nwcy6l8uye2o",
+      "slug": "004-13_treasures_of_britain-b-f",
+      "printedAt": "",
+      "set": {
+       "name": "Arthurian Legends",
+       "code": "004",
+       "releasedAt": ""
+      },
+      "meta": {
+       "finish": "Foil",
+       "product": "Booster",
+       "typeline": "A Unique collection of Relics",
+       "flavor": "",
+       "artist": {
+        "name": ""
+       }
+      }
+     },
+     "SourceImageIDs": [
+      "cmt865wcd04n1nwcy6l8uye2o:front"
+     ],
+     "PrintingID": "printing_1a7c74d17549ef6561846abc14338fc994b1a583844e900ab1933de5dd9d0f66"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script src="/static/js/i18n.js?[..]" defer></script>
+    <script src="/static/js/theme.js?[..]"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title data-i18n>Rcard Misprint Encyclopedia</title>
+    <link rel="stylesheet" href="/static/css/tailwind.css?[..]">
+    <script src="/static/js/alpine.min.js?[..]" defer></script>
+    <script src="/static/js/dialogs.js?[..]" defer></script>
+    <script src="/static/js/htmx.min.js?[..]"></script>
+    <link rel="icon" type="image/png" href="/static/img/favicon-32.png?[..]">
+    <link rel="stylesheet" href="/static/css/styles.css?[..]">
+    <meta name="theme-color" content="#050505">
+    <meta name="csrf-token" content="[..]">
+</head>
+
+<body class="min-h-dvh overflow-x-hidden"
+    hx-headers='{"X-CSRF-Token": "[..]"}'>
+    <header class="app-header"
+        style="padding-top: env(safe-area-inset-top)">
+        <div class="flex items-center justify-between px-4 h-16 w-full max-w-6xl mx-auto">
+            <a href="/" class="flex items-center gap-2.5 min-h-11">
+                <img src="/static/img/logo-128.webp?[..]" alt="" class="w-8 h-8">
+                <span data-i18n class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">Rcard</span>
+            </a>
+            <a data-i18n href="/auth" class="btn-ghost -mr-2 text-sm">Sign in</a>
+        </div>
+    </header>
+    <main id="main-content" class="px-4 py-8 sm:py-10 w-full max-w-6xl mx-auto">
+        <div class="app-page" x-data="{ showSubmitErrorModal: false, submitError: '', reportsLoading: false, reportsError: '' }"
+    @htmx:before-request="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = true; reportsError = '' }"
+    @htmx:after-request="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = false; if ($event.detail.successful) { const focusId = $event.detail.elt.closest('[data-misprint-clear]') ? 'misprint-query' : 'misprint-results'; requestAnimationFrame(() => document.getElementById(focusId)?.focus()) } }"
+    @htmx:response-error="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = false; reportsError = 'Could not load reports. Try again.' }"
+    @htmx:send-error="if ($event.detail.elt?.closest('[data-misprint-query]')) { reportsLoading = false; reportsError = 'Could not connect. Check your connection and try again.' }">
+    <div class="page-header">
+        <div>
+            <h2 data-i18n class="page-title">Misprints</h2>
+            <p data-i18n class="page-description">Printing errors, miscuts, and holo shifts reported by collectors. Entries and value estimates are community contributions.</p>
+        </div>
+        
+    </div>
+
+    <form data-i18n-attrs="aria-label" id="misprint-search" data-misprint-query method="get" action="/errors" hx-get="/errors" hx-target="#main-content"
+        hx-sync="#main-content:replace" hx-push-url="true"
+        class="card flex flex-wrap items-end gap-3 p-3" role="search" aria-label="Filter misprints">
+        <label class="relative min-w-0 basis-full grow sm:basis-48">
+            <span data-i18n class="sr-only">Search misprints</span>
+            <span class="material-symbols-outlined pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xl text-zinc-500 dark:text-zinc-400">search</span>
+            <input data-i18n-attrs="placeholder" type="search" id="misprint-query" x-ref="misprintSearch" name="q" value="" maxlength="200"
+                class="form-control pl-11" placeholder="Search all reports">
+        </label>
+        <label class="min-w-0 grow basis-40"><span data-i18n class="sr-only">Error type</span><select name="type" class="form-control">
+            <option data-i18n value="all" selected>All error types</option>
+            <option data-i18n value="miscut">Miscut</option>
+            <option data-i18n value="ink">Ink error</option>
+            <option data-i18n value="holo">Holo shift</option>
+        </select></label>
+        <button data-i18n type="submit" :disabled="reportsLoading" class="btn-primary grow sm:grow-0">Search</button>
+        
+    </form>
+
+    <p data-i18n x-show="reportsLoading" x-cloak role="status" aria-live="polite" class="text-sm text-zinc-600 dark:text-zinc-300">Loading reports…</p>
+    <p data-i18n x-show="reportsError" x-cloak x-text="reportsError" role="alert" class="rounded-xl border border-red-500/40 bg-red-950/70 p-3 text-sm text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+    <p id="misprint-results" tabindex="-1" class="text-sm text-zinc-600 dark:text-zinc-300"><span data-i18n>Showing</span> 0 <span data-i18n>reports</span>.</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" :aria-busy="reportsLoading">
+        
+        <div class="col-span-full py-1 sm:py-12">
+            <div class="empty-state" role="status" aria-live="polite">
+            <div class="empty-state-icon">
+                <span class="material-symbols-outlined text-3xl">find_in_page</span>
+            </div>
+            
+            <h3 data-i18n class="font-display text-xl font-bold text-zinc-100">Nothing documented yet</h3>
+            <p data-i18n class="mt-2 max-w-sm text-sm leading-6 text-zinc-600 dark:text-zinc-300">Share a printing error you have found. Your report will appear in the public community catalog.</p>
+            
+            <a data-i18n href="/auth" class="btn-primary mt-6">Sign in to contribute</a>
+            
+            
+            </div>
+        </div>
+        
+    </div>
+
+    
+
+    
+</div>
+
+    </main>
+    <div x-data="{ toasts: [] }" x-cloak role="status" aria-live="polite" aria-atomic="true"
+        @notify.window="toasts.push({ id: Date.now(), msg: $event.detail.msg, type: $event.detail.type }); setTimeout(() => toasts.shift(), 3000)"
+        class="fixed top-4 inset-x-4 z-[100] flex flex-col items-center gap-2 pointer-events-none">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-transition.duration.300ms class="card px-4 py-3 shadow-lg flex items-center gap-3 w-full max-w-sm"
+                :class="toast.type === 'error' ? 'border-red-500' : 'border-red-500/40'">
+                <span class="material-symbols-outlined text-lg"
+                    :class="toast.type === 'error' ? 'text-red-500' : 'text-red-400'"
+                    x-text="toast.type === 'error' ? 'error' : 'check_circle'"></span>
+                <p data-i18n class="text-sm font-semibold" x-text="toast.msg"></p>
+            </div>
+        </template>
+    </div>
+</body>
+
+</html>

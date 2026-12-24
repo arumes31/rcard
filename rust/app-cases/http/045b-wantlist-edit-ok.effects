@@ -1,0 +1,10 @@
+db
+users|admin@example.test|t|0|Novice Collector||f|USD|0
+users|harness@example.test|t|120|Novice Collector|harness-vault|t|EUR|0
+binders|Holo binder|Shiny things|f|f
+binders|New binder|d|f|f
+portfolio|op01-120|LP|Graded|200.00|USD|SEC|f|ja||f
+portfolio|swsh7-215|NM|Raw|500.00|EUR|Alt Art|t|en|<b>escape me</b>|t
+wantlist|op01-016|12.50|n
+wantlist|swsh45-19|80.00|edited
+error_cards|0

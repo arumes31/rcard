@@ -6,7 +6,7 @@
     <script src="/static/js/theme.js?v={{ .BuildVersion }}"></script>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
-    <title data-i18n>Pokget — Your TCG Collection</title>
+    <title data-i18n>Rcard — Your TCG Collection</title>
     <link rel="stylesheet" href="/static/css/pack-navigation.css?v={{ .BuildVersion }}">
     <script src="/static/js/pack-navigation.js?v={{ .BuildVersion }}"></script>
     <link rel="stylesheet" href="/static/css/tailwind.css?v={{ .BuildVersion }}">
@@ -23,7 +23,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Pokget">
+    <meta name="apple-mobile-web-app-title" content="Rcard">
     <meta name="theme-color" content="#050505">
     <meta name="csrf-token" content="{{ .CSRFToken }}">
     <script>
@@ -91,10 +91,10 @@
     hx-history="false"
     hx-headers='{"X-CSRF-Token": "{{ .CSRFToken }}"}'
     @open-edit-modal.window="showEditModal = true; editItemId = $event.detail.id; editNotes = $event.detail.notes; editCustomPrice = $event.detail.price; editGrade = $event.detail.grade; editIsPublic = $event.detail.isPublic; editBinderId = $event.detail.binderId; editCurrencySymbol = ''; editBinders = []; editTrigger = $event.detail.trigger; $nextTick(() => requestAnimationFrame(() => { if (showEditModal &amp;&amp; !editReady) $refs.editCancel.focus(); })); refreshEditorMetadata()"
-    @pokget-view-change.window="activeTab = $event.detail.view; moreOpen = false"
-    @pokget-scanner-state.window="scannerLoaded = $event.detail.loaded"
-    @pokget-navigation-error.window="navigationError = $event.detail.message"
-    @pokget-navigation-clear.window="navigationError = ''">
+    @rcard-view-change.window="activeTab = $event.detail.view; moreOpen = false"
+    @rcard-scanner-state.window="scannerLoaded = $event.detail.loaded"
+    @rcard-navigation-error.window="navigationError = $event.detail.message"
+    @rcard-navigation-clear.window="navigationError = ''">
 
     <a data-i18n href="#main-content" class="skip-link">Skip to content</a>
 
@@ -104,7 +104,7 @@
         <div class="flex h-16 w-full max-w-6xl items-center justify-between px-4 mx-auto sm:px-6">
             <div class="flex min-w-0 items-center gap-2.5">
                 <img src="/static/img/logo-128.webp?v={{ .BuildVersion }}" alt="" class="size-8 object-contain" width="32" height="32">
-                <h1 data-i18n class="font-display text-xl font-extrabold tracking-[-0.035em] text-zinc-100">Pokget</h1>
+                <h1 data-i18n class="font-display text-xl font-extrabold tracking-[-0.035em] text-zinc-100">Rcard</h1>
             </div>
             <div class="flex items-center gap-3">
                 {{ if .UserRank }}
@@ -117,8 +117,8 @@
                 </div>
                 {{ end }}
                 <div class="relative" x-data="{ open: false }">
-                    <button data-i18n-attrs="aria-label" type="button" @click="open = !open" @keydown.escape="open = false"
-                        :aria-expanded="open.toString()" aria-haspopup="menu" aria-label="Open account menu"
+                    <button data-i18n-attrs="aria-label title" type="button" @click="open = !open" @keydown.escape="open = false"
+                        :aria-expanded="open.toString()" aria-haspopup="menu" aria-label="Open account menu" title="Open account menu"
                     class="flex size-11 min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border border-red-500/30 bg-red-950/40 text-red-400 transition-colors hover:bg-red-900/60 hover:text-red-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">
                         <span class="material-symbols-outlined">account_circle</span>
                     </button>
@@ -256,7 +256,7 @@
                 </button>
                 <button role="menuitem" x-show="deferredPrompt || (isIOS && !isPwaInstalled)" @click="moreOpen = false; showPwaPrompt = true"
                     class="btn-ghost w-full justify-start">
-                    <span class="material-symbols-outlined">install_mobile</span><span data-i18n>Install app</span>
+                    <span class="material-symbols-outlined">download</span><span data-i18n>Install app</span>
                 </button>
             </div>
         </div>
@@ -354,15 +354,15 @@
             <div class="flex items-start gap-4">
                 <div
                     class="w-12 h-12 rounded-2xl bg-red-950/40 border border-red-500/30 text-red-400 flex items-center justify-center flex-shrink-0">
-                    <img data-i18n-attrs="alt" src="/static/img/logo-128.webp?v={{ .BuildVersion }}" alt="Pokget" class="w-8 h-8">
+                    <img data-i18n-attrs="alt" src="/static/img/logo-128.webp?v={{ .BuildVersion }}" alt="Rcard" class="w-8 h-8">
                 </div>
                 <div class="flex-1">
                     <h4 data-i18n class="text-base font-bold text-zinc-100 tracking-tight">Add to home screen</h4>
-                    <p data-i18n class="text-sm text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">Install Pokget as an app
+                    <p data-i18n class="text-sm text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">Install Rcard as an app
                         for the fastest collection experience.</p>
                 </div>
-                <button data-i18n-attrs="aria-label" @click="showPwaPrompt = false" class="btn-ghost min-h-11 px-2 -mr-2 -mt-1"
-                    aria-label="Dismiss install prompt">
+                <button data-i18n-attrs="aria-label title" @click="showPwaPrompt = false" class="btn-ghost min-h-11 px-2 -mr-2 -mt-1"
+                    aria-label="Dismiss install prompt" title="Dismiss install prompt">
                     <span class="material-symbols-outlined text-lg">close</span>
                 </button>
             </div>

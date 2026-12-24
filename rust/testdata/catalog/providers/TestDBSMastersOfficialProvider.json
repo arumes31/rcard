@@ -1,0 +1,97 @@
+{
+ "Source": "dbs_official",
+ "Game": "dragon_ball_super",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "BT1-001",
+   "Name": "Champa",
+   "SetCode": "BT1",
+   "SetName": "Series 1 Booster ~GALACTIC BATTLE~",
+   "CollectorNumber": "BT1-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Rare[R]",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BT1-001:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:46625/images/cardimg/BT1-001.png"
+    }
+   ],
+   "Metadata": {
+    "series_id": "428001",
+    "visual_id": "BT1-001"
+   },
+   "CardID": "card_bb4f05305c429782fe58bd50078af864a14ce9d2a78fa90f3f48a262ef24ffb1",
+   "Printings": [
+    {
+     "SourcePrintingID": "BT1-001",
+     "SetCode": "BT1",
+     "SetName": "Series 1 Booster ~GALACTIC BATTLE~",
+     "CollectorNumber": "BT1-001",
+     "Rarity": "Rare[R]",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "BT1-001:front"
+     ],
+     "PrintingID": "printing_ca54c187995004aa9b10980a9a101508dfa2c1d400504e4e02f00a87b32c9c75"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "BT1-031_SPR",
+   "Name": "God Break Son Goku",
+   "SetCode": "BT1",
+   "SetName": "Series 1 Booster ~GALACTIC BATTLE~",
+   "CollectorNumber": "BT1-031",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Special Rare[SPR]",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BT1-031_SPR:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:46625/images/cardimg/BT1-031_SPR.png"
+    }
+   ],
+   "Metadata": {
+    "series_id": "428001",
+    "visual_id": "BT1-031_SPR"
+   },
+   "CardID": "card_af81d4a7f1faba64410b76a8b17df7c866bf0453ce9310336c4b336334e25cfd",
+   "Printings": [
+    {
+     "SourcePrintingID": "BT1-031_SPR",
+     "SetCode": "BT1",
+     "SetName": "Series 1 Booster ~GALACTIC BATTLE~",
+     "CollectorNumber": "BT1-031",
+     "Rarity": "Special Rare[SPR]",
+     "Language": "en",
+     "Variant": "Parallel",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "BT1-031_SPR:front"
+     ],
+     "PrintingID": "printing_a74187eaa04ffce38e05078d31ee59e6b6205b58e7af5c7a960557d26b7257a3"
+    }
+   ]
+  }
+ ]
+}

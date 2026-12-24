@@ -1,20 +1,29 @@
 # Agent guide
 
-Pokget is a Go (net/http + gorilla/mux) web app with server-rendered
-`html/template` views, vanilla JS assets in `static/`, and Alpine/HTMX on the
-client. CI runs Go tests, Playwright-less chromedp UI tests, Node asset tests,
-gosec/govulncheck, container smoke tests and publishes the image to GHCR. The
-production host pulls that image (`dr-dnode01`).
+Rcard is a Rust web app (axum, tokio, sqlx in `rust/`) with server-rendered
+Go-`html/template`-compatible views (`rust/src/gotmpl.rs` renders `templates/`),
+vanilla JS assets in `static/`, and Alpine/HTMX on the client. CI runs
+`cargo test`, `cargo clippy`, `cargo audit`, the headless-Chromium browser tests,
+Node asset tests, container smoke tests and publishes the image to GHCR. The
+production host pulls that image (`dr-dnode01`). The Go app it replaced is gone;
+its recorded HTTP cases (`rust/app-cases`) stay as a regression replay
+(`rust/harness`).
 
 ## Local toolchain
 
-- Go is not always on `PATH`; on the Windows build machine it lives in
-  `D:\BUILD\_gotool\go\bin\go.exe`. Use `CGO_ENABLED=0` for handler/UI tests.
+- Build and test Rust in Docker: `rust:1-alpine` with `apk add musl-dev`, e.g.
+  `docker run --rm -v <repo>:/src -w /src/rust rust:1-alpine sh -c 'apk add -q musl-dev; cargo test --locked'`.
+  Use a named volume for `/src/rust/target` and `/usr/local/cargo/registry` to keep builds incremental.
 - Node tooling (`npm run build:static`, `npm run test:static`) is used for
   minification and the JavaScript specs; Docker `node:26-alpine` works too.
   On the Windows build machine a portable Node lives in `D:\BUILD\_nodetool`
   (`node.exe`, `npm.cmd`).
-- chromedp UI tests need a browser: set `POKGET_CHROME_PATH` (Edge/Chrome).
+- Browser tests (`rust/src/browser_tests`) are `#[ignore]`d and need Chromium:
+  `cargo test --locked browser_tests:: -- --ignored --test-threads=1` with `RCARD_CHROME_PATH` set
+  (or `chromium` on `PATH`; in Docker `apk add chromium font-dejavu`).
+- The live catalog provider check is ignored too:
+  `RCARD_CATALOG_SOURCE=<source> cargo test --locked default_providers_live -- --ignored`
+  (the weekly `Catalog Source Health` workflow runs it per source).
 - `graphify hook install` pins the absolute interpreter path in `.git/hooks/*`.
   Re-run it on a new machine/venv, otherwise commits print
   "could not locate a Python with graphify installed".
@@ -41,20 +50,47 @@ production host pulls that image (`dr-dnode01`).
 5. Verify the deploy: `/health/ready` returns 204, container is `healthy` with
    `0 restarts`, `docker logs` shows no `level=ERROR` and no `status=5xx`.
 
+## Rollback
+
+Production runs the Rust build since 2026-12-19 (compose file `/mnt/sdb1/rcard/docker-compose.yml`
+on `dr-dnode01`; its service names still carry the old `pokget_` prefix). The last Go image is kept on
+`dr-dnode01` as `ghcr.io/arumes31/rcard:go-rollback`, with the database dump taken
+right before the switch at `/mnt/sdb1/rcard/backups/pre-rust-20261219.dump`.
+
+- **Any image predating a migration refuses to start on it** (the migrator reports "no
+  migration found for version N"). Before starting an older image, revert every migration
+  the old image does not ship, newest first:
+  1. `docker compose stop pokget_app` (compose service; the container is `rcard_app`), so
+     nothing writes while the schema changes.
+  2. For each newer version, newest first, run its down file and lower the version:
+     `docker exec -i pokget_db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+     < migrations/0000NN_*.down.sql`, then the same `psql` with
+     `-c "UPDATE schema_migrations SET version = <NN-1>, dirty = false"`.
+  3. Point compose at the old tag or digest and `docker compose up -d pokget_app`.
+- **To Go:** same steps down to version 41 (the last Go migration), then use the
+  `go-rollback` tag. Migrations added after the switch: `000042_card_cache_columns`
+  (drops two generated columns, no data loss).
+- **Restore the dump** only if data itself is damaged: it discards every write made
+  since the switch.
+
+Retire the Go image tag and the dump once the Rust build has run for a month without a
+rollback (after 2027-01-19): `docker image rm ghcr.io/arumes31/rcard:go-rollback` and
+delete the dump.
+
 ## Market prices
 
-Price coverage is measured, not assumed: `go run ./cmd/pricegaps` prints it per
+Price coverage is measured, not assumed: `pricegaps` (`./pricegaps` in the container, `cargo run --bin pricegaps --` in `rust/`) prints it per
 game/language/rarity and `-fail-under-usd 80 -fail-under-eur 80` turns the report
 into a gate (exit 2). `-sources` additionally probes every TCGCSV category.
 
 Sources per game: Scryfall (Magic, USD+EUR incl. foil/etched), YGOPRODeck
 (Yu-Gi-Oh), TCGdex (Pokémon per card, Cardmarket EUR + TCGplayer USD) and TCGCSV
-(the TCGplayer categories listed in `internal/service/price_bulk.go`). EUR for
+(the TCGplayer categories listed in `rust/src/prices/categories.rs`). EUR for
 TCGplayer-only rows is derived from the daily ECB rate and flagged with
 `cards.price_eur_estimated`. `altered` and `duel_masters` have no marketplace with
 public prices.
 
-Matching rules in `internal/worker/price_match.go` (both sides run the same
+Matching rules in `rust/src/worker/matching.rs` (both sides run the same
 normalizer, so never key raw strings):
 
 - set code + collector number, normalized (leading zeros, set code inside the
@@ -71,7 +107,7 @@ Bulk rules: a source never wipes a currency it does not know, the fallback only
 fills cards without a price, and an upsert batch retries after `40P01`/`40001`/
 `55P03` because the price worker writes the same rows.
 
-Refresh cadence (`internal/worker/price_sync.go`): the bulk exports run at startup
+Refresh cadence (`rust/src/worker/mod.rs`, `sync.rs`): the bulk exports run at startup
 and every `PRICE_BULK_INTERVAL_HOURS` (default 24 h), the tracked-card sync runs
 every `PRICE_SYNC_INTERVAL_MINUTES` (default 60 min) with `PRICE_TRACKED_LIMIT`
 cards per cycle split across the collectors that track cards, and the per-card
@@ -82,7 +118,7 @@ to users, otherwise a stable price looks stale.
 ## Conventions
 
 - Static assets referenced from templates carry `?v={{ .BuildVersion }}`;
-  `TestTemplatesVersionEveryStaticAsset` fails otherwise.
+  `repo_tests::templates_version_every_static_asset` fails otherwise.
 - Static, updatable files must stay cache-safe; the service worker cache name
   embeds the build version and is registered as `/sw.js?v=<build>`.
 - Scanner styles live in `static/css/styles.css`; the HUD accent is driven by

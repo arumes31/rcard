@@ -8,6 +8,8 @@ on:
       - "docs/**"
       - "LICENSE"
       - ".github/ISSUE_TEMPLATE/**"
+      - ".gitignore"
+      - "graphify-out/**"
   pull_request:
     branches: [ main ]
     paths-ignore:
@@ -18,18 +20,12 @@ on:
       - ".gitignore"
       - "graphify-out/**"
   workflow_dispatch:
-    inputs:
-      target_branch:
-        description: Branch to build Docker image from
-        required: true
-        default: main
 
 permissions:
   contents: read
 
 concurrency:
-  # ref_name so a dispatch for main and a push to main share one group and publish in order
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.event.inputs.target_branch || github.ref_name }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
   # Only supersede PR runs; never cancel a main/dispatch run that publishes the image.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -38,85 +34,26 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: service
-            packages: ./internal/service
-          - name: handlers-catalog
-            packages: ./internal/handlers ./internal/auth ./internal/middleware ./internal/catalog ./internal/catalog/source
-          - name: core-cmd
-            packages: ./internal/db ./internal/worker ./internal/config ./internal/errors ./internal/models ./internal/claudedetect ./cmd/pokget
-    name: test (${{ matrix.name }})
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Run Go tests
-        run: go test -timeout=10m -count=1 ${{ matrix.packages }}
-
-  race:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: service-detection
-            packages: ./internal/service
-            args: -run 'Test(Detection|Claude|Fingerprint|LLM|Matching)'
-          - name: service-core
-            packages: ./internal/service
-            args: -skip 'Test(Detection|Claude|Fingerprint|LLM|Matching)'
-          - name: catalog-workers
-            packages: ./internal/catalog ./internal/catalog/source ./internal/worker
-            args: ''
-          - name: handlers-auth
-            packages: ./internal/auth ./internal/handlers ./internal/middleware
-            args: ''
-          - name: database-main
-            packages: ./internal/db ./cmd/pokget
-            args: ''
-    name: race (${{ matrix.name }})
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Run bounded race shard
-        run: go test -race -timeout=8m -count=1 ${{ matrix.args }} ${{ matrix.packages }}
-
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Cache Cargo dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          go-version: "1.27.5"
-          cache: true
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            rust/target
+          key: ${{ runner.os }}-browser-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-browser-cargo-
       - name: Resolve Chrome
         shell: bash
         run: |
@@ -125,65 +62,53 @@ jobs:
             echo "::error::Chrome or Chromium is not installed on the runner"
             exit 1
           fi
-          printf 'POKGET_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"
+          printf 'RCARD_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"
       - name: Run rendered mobile and service-worker tests
-        run: go test -timeout=3m -count=1 -v ./cmd/ui_scan_test
+        working-directory: rust
+        # Serial, like the Go suite: several tests assert animation timings.
+        run: cargo test --locked "browser_tests::" -- --ignored --test-threads=1
 
-  lint:
+  clippy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    container:
+      image: rust:1-bookworm
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        env:
-          CGO_ENABLED: "1"
-        with:
-          version: v2.15.0
-
-  security:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
-          cache: true
-      - name: Restore security tool binaries
-        id: cache-security-tools
+      - name: Install clippy
+        run: rustup component add clippy
+      - name: Cache Cargo dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/go/bin
-          key: security-tools-govuln-v1.10.0-gosec-5eb1d104
-      - name: govulncheck
-        run: |
-          if ! command -v govulncheck &> /dev/null; then
-            go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
-          fi
-          export CGO_ENABLED=1
-          govulncheck ./...
-      - name: gosec
-        run: |
-          if ! command -v gosec &> /dev/null; then
-            go install github.com/securego/gosec/v2/cmd/gosec@5eb1d104ef85ff2c905c877eb600e8c1dee33a22
-          fi
-          export CGO_ENABLED=1
-          "$(go env GOPATH)/bin/gosec" ./...
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/git/db
+            rust/target
+          key: ${{ runner.os }}-clippy-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-clippy-cargo-
+      - name: Lint the Rust code
+        working-directory: rust
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: rust:1-bookworm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit --version 0.23.0
+      - name: Check dependencies against the RustSec advisory database
+        working-directory: rust
+        run: cargo audit
 
   js-assets:
     runs-on: ubuntu-latest
@@ -192,7 +117,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -208,6 +132,33 @@ jobs:
           npm run build:static
           npm run check:static
 
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: rust:1-bookworm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Cache Cargo dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/git/db
+            rust/target
+          key: ${{ runner.os }}-rust-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-rust-cargo-
+      - name: Test the Rust port
+        working-directory: rust
+        run: cargo test --locked
+      - name: Build release binaries
+        working-directory: rust
+        run: cargo build --release --locked
+
   container-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -215,7 +166,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -224,22 +174,22 @@ jobs:
         with:
           context: .
           load: true
-          tags: pokget:verification
-          cache-from: type=gha,scope=pokget
-          cache-to: type=gha,mode=max,scope=pokget,ignore-error=true
+          tags: rcard:verification
+          cache-from: type=gha,scope=rcard
+          cache-to: type=gha,mode=max,scope=rcard,ignore-error=true
       - name: Scan production image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: pokget:verification
+          image-ref: rcard:verification
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
       - name: Verify runtime, migrations, and backup restore
-        run: bash scripts/container-smoke.sh pokget:verification
+        run: bash scripts/container-smoke.sh rcard:verification
 
   docker:
-    needs: [test, race, browser, lint, security, js-assets, container-smoke]
+    needs: [browser, clippy, audit, js-assets, rust, container-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
@@ -252,20 +202,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.inputs.target_branch || github.sha }}
           persist-credentials: false
 
       - name: Resolve checked-out source
         id: source
         shell: bash
         run: |
-          ref_name="$(git branch --show-current)"
-          # push runs check out the exact tested commit (detached), not the moving branch tip
-          if [[ -z "$ref_name" && "$GITHUB_EVENT_NAME" == push ]]; then
-            ref_name="$GITHUB_REF_NAME"
-          fi
+          ref_name="$GITHUB_REF_NAME"
           if [[ -z "$ref_name" ]]; then
-            echo "::error::target_branch must resolve to a branch"
+            echo "::error::ref_name must resolve to a branch"
             exit 1
           fi
           if [[ "$ref_name" =~ [^a-zA-Z0-9._-] ]]; then
@@ -312,8 +257,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=pokget
-          cache-to: type=gha,mode=max,scope=pokget,ignore-error=true
+          cache-from: type=gha,scope=rcard
+          cache-to: type=gha,mode=max,scope=rcard,ignore-error=true
           sbom: true
           provenance: mode=max
 

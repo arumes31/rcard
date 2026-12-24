@@ -1,23 +1,23 @@
 <p align="center">
   <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
-  <img src=".github/assets/banner-light.svg" alt="Pokget — Scan, price and organize your trading cards" width="100%">
+  <img src=".github/assets/banner-light.svg" alt="Rcard — Scan, price and organize your trading cards" width="100%">
 </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/arumes31/pokget/actions/workflows/pipeline.yml"><img src="https://github.com/arumes31/pokget/actions/workflows/pipeline.yml/badge.svg?branch=main" alt="CI/CD Pipeline"></a>
-  <img src="https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go&logoColor=white" alt="Go 1.27.5">
+  <a href="https://github.com/arumes31/rcard/actions/workflows/pipeline.yml"><img src="https://github.com/arumes31/rcard/actions/workflows/pipeline.yml/badge.svg?branch=main" alt="CI/CD Pipeline"></a>
+  <img src="https://img.shields.io/badge/Rust-2024-B7410E?logo=rust&logoColor=white" alt="Rust 2024 edition">
   <img src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 18">
   <img src="https://img.shields.io/badge/HTMX-2-3366CC?logo=htmx&logoColor=white" alt="HTMX 2">
   <img src="https://img.shields.io/badge/license-MIT-593997" alt="MIT License">
 </p>
 
-# Pokget
+# Rcard
 
-**Pokget** is a self-hosted vault for trading card collectors. Point your phone at a
+**Rcard** is a self-hosted vault for trading card collectors. Point your phone at a
 card, and the server identifies the exact printing from a local catalog, prices it in
-EUR and USD, and files it in your collection. It runs as one Go container next to
+EUR and USD, and files it in your collection. It runs as one Rust container next to
 PostgreSQL.
 
 <p align="center">
@@ -70,8 +70,8 @@ setup, proxy settings, model choices, persistence, upgrades, and troubleshooting
 
 ### Docker Compose (published image)
 
-[GHCR](https://github.com/arumes31/pokget/pkgs/container/pokget) publishes
-`ghcr.io/arumes31/pokget:latest` for `linux/amd64`. A separate Compose file
+[GHCR](https://github.com/arumes31/rcard/pkgs/container/rcard) publishes
+`ghcr.io/arumes31/rcard:latest` for `linux/amd64`. A separate Compose file
 uses that image and starts the same PostgreSQL service:
 
 ```sh
@@ -82,8 +82,16 @@ docker compose -f docker-compose.ghcr.yml up -d
 To pin the image, edit the app's `image:` line in
 [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml) to the published digest
 you want. That file currently uses a literal image reference, not
-`POKGET_IMAGE`. Use the source-build path to test unmerged work or build for
+`RCARD_IMAGE`. Use the source-build path to test unmerged work or build for
 a platform that has no published image.
+
+### Upgrading from Pokget
+
+Rcard was called Pokget. The image is now `ghcr.io/arumes31/rcard` and the app
+container is `rcard_app`; stop the old `pokget_app` container before starting it.
+Stored data keeps its old names on purpose, so an upgrade needs no migration: the
+database service, name and user stay `pokget_db`/`pokget_user`, sessions stay valid,
+and browsers keep their saved language, theme and scanner settings.
 
 ### Claude Vision
 
@@ -105,20 +113,20 @@ runs one scan at a time. Scans stay cancellable when the caller disconnects.
 
 ### Manual setup
 
-Install Go 1.27.5+ and Node.js 26. No C/C++ compiler is required. PostgreSQL must be
+Install Rust (stable, edition 2024) and Node.js 26. PostgreSQL must be
 reachable; Chromium is needed for browser tests and headless scraping. Build the
 bundled static assets with `npm ci --ignore-scripts` followed by `npm run build:static`.
 
 Export the required `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and
-`SESSION_KEY` variables before `go run ./cmd/pokget`. **Native Go does not read
-`.env` automatically.** Adapt the template's Compose URLs to localhost and your
+`SESSION_KEY` variables before `cargo run --release --manifest-path rust/Cargo.toml`. **The
+native binary does not read `.env` automatically.** Adapt the template's Compose URLs to localhost and your
 actual database port; see [the native configuration guide](CONFIGURATION.md#native-processes).
 Logs use readable `key=value` text by default; use `LOG_FORMAT=json` for a
 structured-log collector.
 
 ### Install on a phone
 
-Install Pokget as an app to drop the browser bar:
+Install Rcard as an app to drop the browser bar:
 
 * **iOS (Safari)**: **Share** → **Add to Home Screen** → **Add**, then launch it from the home screen.
 * **Android (Chrome)**: **⋮** → **Install app** (or **Add to Home Screen**).
@@ -144,8 +152,8 @@ Install Pokget as an app to drop the browser bar:
 Issues and pull requests are welcome. Follow the [development workflow](#-development-workflow),
 add a test for new logic, keep new strings translatable, and update this README when
 behaviour changes. Good starting points for the house style are
-`internal/handlers/settings.go` (handler with validation and ownership checks),
-`internal/service/photo_store.go` (small service with path validation) and
+`rust/src/handlers/settings.rs` (handler with validation and ownership checks),
+`rust/src/service/photos.rs` (small service with path validation) and
 `scripts/scanner.test.cjs` (JavaScript spec). Report vulnerabilities privately as
 described in [SECURITY.md](SECURITY.md).
 

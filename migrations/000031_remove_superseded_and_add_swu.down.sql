@@ -1,6 +1,7 @@
 -- Migration Down: Restore superseded catalog sources and remove Star Wars: Unlimited (swudb)
 
-DELETE FROM catalog_sources WHERE id = 'swudb';
+DELETE FROM catalog_sources WHERE id = 'swudb'
+    AND NOT EXISTS (SELECT 1 FROM cards WHERE cards.source_id = catalog_sources.id);
 
 INSERT INTO catalog_sources (id, game, name, base_url, attribution_url, coverage_note, enabled)
 VALUES

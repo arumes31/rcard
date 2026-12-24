@@ -1,0 +1,93 @@
+{
+ "Source": "fabcube",
+ "Game": "flesh_and_blood",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "p1",
+   "Name": "10,000 Year Reunion",
+   "SetCode": "MST",
+   "SetName": "Part the Mistveil",
+   "CollectorNumber": "MST131",
+   "Language": "en",
+   "Variant": "Rainbow Foil",
+   "Rarity": "Majestic",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "p1:front",
+     "Kind": "front",
+     "URL": "https://storage.googleapis.com/fabmaster/cardfaces/MST131.png"
+    }
+   ],
+   "Metadata": {
+    "unique_id": "c1",
+    "name": "10,000 Year Reunion",
+    "pitch": "",
+    "cost": "",
+    "power": "",
+    "defense": "",
+    "health": "",
+    "intelligence": "",
+    "types": null,
+    "card_keywords": null,
+    "functional_text_plain": "",
+    "type_text": "",
+    "printings": [
+     {
+      "unique_id": "p1",
+      "set_printing_unique_id": "",
+      "id": "MST131",
+      "set_id": "MST",
+      "edition": "N",
+      "foiling": "R",
+      "rarity": "M",
+      "artists": null,
+      "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/MST131.png",
+      "tcgplayer_product_id": "",
+      "tcgplayer_url": ""
+     }
+    ]
+   },
+   "CardID": "card_0cac180636bea76b3640c2d300bef32608613b65f297343a968cdb3197df5db7",
+   "Printings": [
+    {
+     "SourcePrintingID": "p1",
+     "SetCode": "MST",
+     "SetName": "Part the Mistveil",
+     "CollectorNumber": "MST131",
+     "Rarity": "Majestic",
+     "Language": "en",
+     "Variant": "Rainbow Foil",
+     "ReleasedAt": null,
+     "Metadata": {
+      "unique_id": "p1",
+      "set_printing_unique_id": "",
+      "id": "MST131",
+      "set_id": "MST",
+      "edition": "N",
+      "foiling": "R",
+      "rarity": "M",
+      "artists": null,
+      "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/MST131.png",
+      "tcgplayer_product_id": "",
+      "tcgplayer_url": ""
+     },
+     "SourceImageIDs": [
+      "p1:front"
+     ],
+     "PrintingID": "printing_dcd0809517528be035e803a03de51fdcd4cfff84e213061509d62dc9294ecb48"
+    }
+   ]
+  }
+ ]
+}

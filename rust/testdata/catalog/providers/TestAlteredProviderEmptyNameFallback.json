@@ -1,0 +1,89 @@
+{
+ "Source": "altered",
+ "Game": "altered",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "ALT_FUGUE_B_AX_133_C",
+   "Name": "Axiom Recoverer",
+   "SetCode": "FUGUE",
+   "SetName": "Neverending Journey",
+   "CollectorNumber": "NEJ-003-C-DE",
+   "Language": "de",
+   "Variant": "Normal",
+   "Rarity": "Common",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "ALT_FUGUE_B_AX_133_C:front",
+     "Kind": "front",
+     "URL": "https://cdn.alteredcore.org/cards/de/FUGUE/ALT_FUGUE_B_AX_133_C.webp"
+    }
+   ],
+   "Metadata": {
+    "id": "alt-card-de-1",
+    "reference": "ALT_FUGUE_B_AX_133_C",
+    "name": "",
+    "collectorNumber": "NEJ-003-C-DE",
+    "imagePath": "",
+    "cardSet": {
+     "id": "",
+     "reference": "FUGUE",
+     "name": "Neverending Journey",
+     "code": "NEJ"
+    },
+    "rarity": {
+     "id": "",
+     "reference": "COMMON",
+     "name": "Common"
+    },
+    "allImagePath": null
+   },
+   "CardID": "card_75d3ffed4c32dfa47e48763dc77bb2fa857c99d84d9d414a18a13b0aafd70470",
+   "Printings": [
+    {
+     "SourcePrintingID": "ALT_FUGUE_B_AX_133_C",
+     "SetCode": "FUGUE",
+     "SetName": "Neverending Journey",
+     "CollectorNumber": "NEJ-003-C-DE",
+     "Rarity": "Common",
+     "Language": "de",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "id": "alt-card-de-1",
+      "reference": "ALT_FUGUE_B_AX_133_C",
+      "name": "",
+      "collectorNumber": "NEJ-003-C-DE",
+      "imagePath": "",
+      "cardSet": {
+       "id": "",
+       "reference": "FUGUE",
+       "name": "Neverending Journey",
+       "code": "NEJ"
+      },
+      "rarity": {
+       "id": "",
+       "reference": "COMMON",
+       "name": "Common"
+      },
+      "allImagePath": null
+     },
+     "SourceImageIDs": [
+      "ALT_FUGUE_B_AX_133_C:front"
+     ],
+     "PrintingID": "printing_17fd9b178cc7b4274baa2cd391f34e1924f60c596f7cd333a17b26d1d59070e8"
+    }
+   ]
+  }
+ ]
+}

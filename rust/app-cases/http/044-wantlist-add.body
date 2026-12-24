@@ -1,0 +1,225 @@
+<div class="app-page" x-data="{ showAddGrailModal: false, addError: '', mutationError: '' }">
+    
+    <div class="page-header">
+        <div>
+            <h2 data-i18n class="page-title">Grails</h2>
+            <p data-i18n class="page-description">Track the cards you’re hunting and see when market prices meet your target.</p>
+        </div>
+        
+        <button data-i18n type="button" x-ref="addGrailTrigger" @click="addError = ''; showAddGrailModal = true; $nextTick(() => $refs.grailCardId.focus())"
+            class="btn-primary w-full sm:w-auto">
+            <span class="material-symbols-outlined text-[20px]">add_circle</span>
+            Add grail
+        </button>
+        
+    </div>
+    <p data-i18n x-show="mutationError" x-text="mutationError" role="alert" aria-live="assertive"
+        class="rounded-xl bg-red-950/70 border border-red-500/40 px-3.5 py-3 text-sm font-medium text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+
+    
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        
+        
+        
+        <article class="card flex flex-col p-4 sm:p-5">
+            <div class="card-summary">
+                
+                <div
+                    class="card-summary-image aspect-[3/4] rounded-xl overflow-hidden bg-[#0a0a0c] border border-red-500/20">
+                    <img src="https://images.pokemontcg.io/swsh45/19_hires.png" alt="Charizard VMAX" class="w-full h-full object-contain" loading="lazy">
+                </div>
+
+                
+                <div class="card-summary-body flex flex-col justify-between py-0.5">
+                    <div>
+                        <p class="text-zinc-600 dark:text-zinc-300 text-xs font-medium mb-1">Shining Fates
+                        </p>
+                        <h3 class="text-base font-bold text-zinc-100">
+                            Charizard VMAX</h3>
+                    </div>
+
+                    <div class="space-y-2 mt-3">
+                        <div class="flex flex-col">
+                            <span data-i18n class="text-xs text-zinc-600 dark:text-zinc-300 font-medium">Your target</span>
+                            <span class="text-xl font-bold text-red-400 font-mono tracking-tight">€99.50</span>
+                        </div>
+                        <div class="flex flex-wrap gap-x-2 items-center justify-between text-xs">
+                            <span data-i18n class="text-zinc-600 dark:text-zinc-300 font-medium">Market price</span>
+                            <span class="text-zinc-100 font-mono font-semibold">
+                                
+                                €
+                                110.00
+                                
+                                
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-4">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span data-i18n class="text-xs font-medium text-zinc-600 dark:text-zinc-300">Market / target</span>
+                    <span class="text-xs font-semibold text-red-400 font-mono">111%</span>
+                </div>
+                <div class="h-2 w-full bg-[#121216] border border-red-500/20 rounded-full overflow-hidden">
+                    <div class="h-full bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.5)] rounded-full transition-all duration-700"
+                        x-init="$el.style.width = Math.min(110.55276381909547, 100) + '%'"></div>
+                </div>
+            </div>
+            
+            <details class="mt-4 border-t border-red-500/25 pt-3">
+                <summary data-i18n class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-bold text-zinc-700 dark:text-zinc-200">Edit target and notes<span class="material-symbols-outlined">expand_more</span></summary>
+            <form hx-post="/wantlist/edit" hx-target="#main-content" @htmx:before-request="mutationError = ''"
+                @htmx:after-request="if (!$event.detail.successful) mutationError = $event.detail.xhr.responseText.trim() || 'Unable to update grail'"
+                class="grid grid-cols-2 gap-2 pt-3">
+                <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+                <input type="hidden" name="item_id" value="[..]">
+                <label data-i18n class="block text-xs font-medium text-zinc-600 dark:text-zinc-300">Target
+                    <input type="number" name="target_price" min="0" step="0.01" value="99.5" required
+                        class="input mt-1">
+                </label>
+                <label data-i18n class="block text-xs font-medium text-zinc-600 dark:text-zinc-300">Notes
+                    <input type="text" name="notes" value="want &#34;quotes&#34; &amp; amp"
+                        class="input mt-1">
+                </label>
+                <button data-i18n type="submit" class="btn-primary">Save</button>
+                <button data-i18n type="button" hx-post="/wantlist/delete" hx-target="#main-content" data-i18n-attrs="hx-confirm" hx-confirm="Remove this card from your wantlist?"
+                    @htmx:before-request="mutationError = ''"
+                    @htmx:after-request="if (!$event.detail.successful) mutationError = $event.detail.xhr.responseText.trim() || 'Unable to remove grail'"
+                    hx-vals='{"item_id":"[..]"}' class="btn-danger">Remove</button>
+            </form>
+            </details>
+        </article>
+        
+        
+        
+        <article class="card flex flex-col p-4 sm:p-5">
+            <div class="card-summary">
+                
+                <div
+                    class="card-summary-image aspect-[3/4] rounded-xl overflow-hidden bg-[#0a0a0c] border border-red-500/20">
+                    <img src="https://example.com/op01-016.png" alt="Nami" class="w-full h-full object-contain" loading="lazy">
+                </div>
+
+                
+                <div class="card-summary-body flex flex-col justify-between py-0.5">
+                    <div>
+                        <p class="text-zinc-600 dark:text-zinc-300 text-xs font-medium mb-1">Romance Dawn
+                        </p>
+                        <h3 class="text-base font-bold text-zinc-100">
+                            Nami</h3>
+                    </div>
+
+                    <div class="space-y-2 mt-3">
+                        <div class="flex flex-col">
+                            <span data-i18n class="text-xs text-zinc-600 dark:text-zinc-300 font-medium">Your target</span>
+                            <span class="text-xl font-bold text-red-400 font-mono tracking-tight">€12.50</span>
+                        </div>
+                        <div class="flex flex-wrap gap-x-2 items-center justify-between text-xs">
+                            <span data-i18n class="text-zinc-600 dark:text-zinc-300 font-medium">Market price</span>
+                            <span class="text-zinc-100 font-mono font-semibold">
+                                
+                                €
+                                14.00
+                                
+                                
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-4">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span data-i18n class="text-xs font-medium text-zinc-600 dark:text-zinc-300">Market / target</span>
+                    <span class="text-xs font-semibold text-red-400 font-mono">112%</span>
+                </div>
+                <div class="h-2 w-full bg-[#121216] border border-red-500/20 rounded-full overflow-hidden">
+                    <div class="h-full bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.5)] rounded-full transition-all duration-700"
+                        x-init="$el.style.width = Math.min(112.00000000000001, 100) + '%'"></div>
+                </div>
+            </div>
+            
+            <details class="mt-4 border-t border-red-500/25 pt-3">
+                <summary data-i18n class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-bold text-zinc-700 dark:text-zinc-200">Edit target and notes<span class="material-symbols-outlined">expand_more</span></summary>
+            <form hx-post="/wantlist/edit" hx-target="#main-content" @htmx:before-request="mutationError = ''"
+                @htmx:after-request="if (!$event.detail.successful) mutationError = $event.detail.xhr.responseText.trim() || 'Unable to update grail'"
+                class="grid grid-cols-2 gap-2 pt-3">
+                <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+                <input type="hidden" name="item_id" value="[..]">
+                <label data-i18n class="block text-xs font-medium text-zinc-600 dark:text-zinc-300">Target
+                    <input type="number" name="target_price" min="0" step="0.01" value="12.5" required
+                        class="input mt-1">
+                </label>
+                <label data-i18n class="block text-xs font-medium text-zinc-600 dark:text-zinc-300">Notes
+                    <input type="text" name="notes" value="n"
+                        class="input mt-1">
+                </label>
+                <button data-i18n type="submit" class="btn-primary">Save</button>
+                <button data-i18n type="button" hx-post="/wantlist/delete" hx-target="#main-content" data-i18n-attrs="hx-confirm" hx-confirm="Remove this card from your wantlist?"
+                    @htmx:before-request="mutationError = ''"
+                    @htmx:after-request="if (!$event.detail.successful) mutationError = $event.detail.xhr.responseText.trim() || 'Unable to remove grail'"
+                    hx-vals='{"item_id":"[..]"}' class="btn-danger">Remove</button>
+            </form>
+            </details>
+        </article>
+        
+    </div>
+
+    
+    <div x-show="showAddGrailModal" x-transition:enter="transition ease-out duration-300"
+        role="dialog" aria-modal="true" aria-labelledby="add-grail-title"
+        @keydown.escape.window="if (showAddGrailModal) { showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus()) }"
+        x-transition:enter-start="opacity-0 translate-y-10"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/75 backdrop-blur-sm"
+        x-cloak>
+        <div class="card w-full sm:max-w-md rounded-b-none sm:rounded-b-2xl p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
+            style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom))"
+            @click.away="showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus())">
+            <div class="flex justify-between items-center">
+                <h3 data-i18n id="add-grail-title" class="font-display text-xl font-bold text-zinc-100">Add a grail</h3>
+                <button data-i18n-attrs="aria-label" type="button" aria-label="Close add grail dialog" @click="showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus())"
+                    class="btn-ghost min-h-11 px-2 -mr-2">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <form hx-post="/wantlist/add" hx-target="#main-content" @htmx:before-request="addError = ''"
+                @htmx:after-request="if ($event.detail.successful) { showAddGrailModal = false; $nextTick(() => $refs.addGrailTrigger?.focus()) } else { addError = $event.detail.xhr.responseText.trim() || 'Unable to add grail' }"
+                class="space-y-4">
+                <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+                <p data-i18n x-show="addError" x-text="addError" role="alert" aria-live="assertive"
+                    class="rounded-xl bg-red-950/70 border border-red-500/40 px-3.5 py-3 text-sm font-medium text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+
+                <div>
+                    <label data-i18n for="grail-card-id" class="label">Catalog card ID</label>
+                    <input data-i18n-attrs="placeholder" id="grail-card-id" x-ref="grailCardId" type="text" name="card_id" required placeholder="e.g. swsh4-19"
+                        class="input">
+                    <p data-i18n class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">Use the ID shown after scanning or in the card catalog.</p>
+                </div>
+
+                <div>
+                    <label data-i18n for="grail-target-price" class="label">Target acquisition price (€)</label>
+                    <div class="relative">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-red-400 font-mono font-semibold pointer-events-none">€</span>
+                        <input id="grail-target-price" type="number" min="0" step="0.01" inputmode="decimal" name="target_price" required placeholder="0.00"
+                            class="input pl-9 font-semibold">
+                    </div>
+                </div>
+
+                <div>
+                    <label data-i18n for="grail-notes" class="label">Notes</label>
+                    <textarea data-i18n-attrs="placeholder" id="grail-notes" name="notes" placeholder="Condition, seller, or priority..." rows="3"
+                        class="input min-h-24 py-2.5"></textarea>
+                </div>
+
+                <button data-i18n type="submit" class="btn-primary w-full min-h-12 text-base">
+                    <span class="material-symbols-outlined text-[20px]">target</span>
+                    Start tracking
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,183 @@
+{
+ "Source": "wowtcg",
+ "Game": "world_of_warcraft",
+ "Result": {
+  "Cursor": "",
+  "ETag": "\"test-etag\"",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "2264",
+   "Name": "Spectral Tiger",
+   "SetCode": "FoO",
+   "SetName": "Fires of Outland",
+   "CollectorNumber": "193",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Rare",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "2264:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:43427/images/cards/medium/spectral_tiger.jpg"
+    }
+   ],
+   "Metadata": {
+    "cardid": 2264,
+    "name": "Spectral Tiger",
+    "type": "Ally",
+    "subtype": "",
+    "subtype2": "",
+    "faction": "Neutral",
+    "image": "spectral_tiger",
+    "setname": "Fires of Outland",
+    "setcode": "FoO",
+    "rarity": "r",
+    "no": 193,
+    "artist": "Raven Mimura",
+    "cost": null,
+    "health": null,
+    "atk": null,
+    "rules": "",
+    "flavour": "",
+    "reprinted": null,
+    "reprintedid": null,
+    "classIcons": null,
+    "popularity": null,
+    "price": null
+   },
+   "CardID": "card_df311ec39885da0aa4afd5d716273a08f53dbae073314d437e9051db652d1b0b",
+   "Printings": [
+    {
+     "SourcePrintingID": "2264",
+     "SetCode": "FoO",
+     "SetName": "Fires of Outland",
+     "CollectorNumber": "193",
+     "Rarity": "Rare",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "cardid": 2264,
+      "name": "Spectral Tiger",
+      "type": "Ally",
+      "subtype": "",
+      "subtype2": "",
+      "faction": "Neutral",
+      "image": "spectral_tiger",
+      "setname": "Fires of Outland",
+      "setcode": "FoO",
+      "rarity": "r",
+      "no": 193,
+      "artist": "Raven Mimura",
+      "cost": null,
+      "health": null,
+      "atk": null,
+      "rules": "",
+      "flavour": "",
+      "reprinted": null,
+      "reprintedid": null,
+      "classIcons": null,
+      "popularity": null,
+      "price": null
+     },
+     "SourceImageIDs": [
+      "2264:front"
+     ],
+     "PrintingID": "printing_84a2c880f22c08eff14bf5a59f09524f019174eb3d763448d04068d31e33edef"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "6082",
+   "Name": "Spectral Tiger (Loot)",
+   "SetCode": "FoO",
+   "SetName": "Fires of Outland (Loot)",
+   "CollectorNumber": "193",
+   "Language": "en",
+   "Variant": "Loot",
+   "Rarity": "Legendary",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "6082:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:43427/images/cards/medium/spectral_tiger_loot.jpg"
+    }
+   ],
+   "Metadata": {
+    "cardid": 6082,
+    "name": "Spectral Tiger (Loot)",
+    "type": "Ally",
+    "subtype": "",
+    "subtype2": "",
+    "faction": "Neutral",
+    "image": "spectral_tiger_loot",
+    "setname": "Fires of Outland (Loot)",
+    "setcode": "FoO",
+    "rarity": "l",
+    "no": 193,
+    "artist": "Raven Mimura",
+    "cost": null,
+    "health": null,
+    "atk": null,
+    "rules": "",
+    "flavour": "",
+    "reprinted": null,
+    "reprintedid": null,
+    "classIcons": null,
+    "popularity": null,
+    "price": null
+   },
+   "CardID": "card_9e0399f8417fe0f9390b8c4e4ebac8ad0e0ee36d1acedb1457eee09e0bde6def",
+   "Printings": [
+    {
+     "SourcePrintingID": "6082",
+     "SetCode": "FoO",
+     "SetName": "Fires of Outland (Loot)",
+     "CollectorNumber": "193",
+     "Rarity": "Legendary",
+     "Language": "en",
+     "Variant": "Loot",
+     "ReleasedAt": null,
+     "Metadata": {
+      "cardid": 6082,
+      "name": "Spectral Tiger (Loot)",
+      "type": "Ally",
+      "subtype": "",
+      "subtype2": "",
+      "faction": "Neutral",
+      "image": "spectral_tiger_loot",
+      "setname": "Fires of Outland (Loot)",
+      "setcode": "FoO",
+      "rarity": "l",
+      "no": 193,
+      "artist": "Raven Mimura",
+      "cost": null,
+      "health": null,
+      "atk": null,
+      "rules": "",
+      "flavour": "",
+      "reprinted": null,
+      "reprintedid": null,
+      "classIcons": null,
+      "popularity": null,
+      "price": null
+     },
+     "SourceImageIDs": [
+      "6082:front"
+     ],
+     "PrintingID": "printing_b1b027850459eeb46481e3afcf636fa5bfa36a90e5a628fa9333133968e5523f"
+    }
+   ]
+  }
+ ]
+}

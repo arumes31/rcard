@@ -1,0 +1,65 @@
+{
+ "Source": "lorcanajson",
+ "Game": "lorcana",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "2.3.5:2026-08-02T19:16:26",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "42",
+   "Name": "Elsa - Spirit of Winter",
+   "SetCode": "1",
+   "SetName": "The First Chapter",
+   "CollectorNumber": "42",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Legendary",
+   "ReleasedAt": "2023-09-01T00:00:00Z",
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "42:front",
+     "Kind": "front",
+     "URL": "https://images.example/elsa.jpg"
+    }
+   ],
+   "Metadata": {
+    "id": 42,
+    "fullName": "Elsa - Spirit of Winter",
+    "name": "",
+    "version": "",
+    "number": 42,
+    "setCode": "1",
+    "rarity": "Legendary",
+    "fullIdentifier": "",
+    "images": {
+     "full": "https://images.example/elsa.jpg"
+    }
+   },
+   "CardID": "card_524313b9fe0c032b8ddc127618bd79da3483a341af110e5b9a4be867d5da08fc",
+   "Printings": [
+    {
+     "SourcePrintingID": "42",
+     "SetCode": "1",
+     "SetName": "The First Chapter",
+     "CollectorNumber": "42",
+     "Rarity": "Legendary",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": "2023-09-01T00:00:00Z",
+     "Metadata": null,
+     "SourceImageIDs": [
+      "42:front"
+     ],
+     "PrintingID": "printing_fea5b562ef3184f81a70239484a59a096b3420485e22696f6ffba255abae63c1"
+    }
+   ]
+  }
+ ]
+}

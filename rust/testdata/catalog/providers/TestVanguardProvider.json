@@ -1,0 +1,55 @@
+{
+ "Source": "cardfight_vanguard",
+ "Game": "vanguard",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "BCS2022/VGV01EN",
+   "Name": "Nightmare Doll, Tosca",
+   "SetCode": "BCS2022",
+   "SetName": "BCS2022",
+   "CollectorNumber": "BCS2022/VGV01EN",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "RRR",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BCS2022/VGV01EN:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:42485/wordpress/wp-content/images/cardlist/bcs2022/bcs2022_vgv01.png"
+    }
+   ],
+   "Metadata": {
+    "detail_href": "/cardlist/?cardno=BCS2022/VGV01EN\u0026view=text"
+   },
+   "CardID": "card_f090e7619d4e91a886080ab1246fffeace9421f40fa1ee41fb69474a2f99d91b",
+   "Printings": [
+    {
+     "SourcePrintingID": "BCS2022/VGV01EN",
+     "SetCode": "BCS2022",
+     "SetName": "BCS2022",
+     "CollectorNumber": "BCS2022/VGV01EN",
+     "Rarity": "RRR",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "BCS2022/VGV01EN:front"
+     ],
+     "PrintingID": "printing_c408b969447c2fa1940e626200606b7b4f01d2a998bd18c4a6a4d1d424983542"
+    }
+   ]
+  }
+ ]
+}

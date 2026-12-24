@@ -1,0 +1,75 @@
+{
+ "Source": "swudb",
+ "Game": "star_wars_unlimited",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "5449704164",
+   "Name": "2-1B Surgical Droid",
+   "SetCode": "SOR",
+   "SetName": "Spark of Rebellion",
+   "CollectorNumber": "059",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Common",
+   "ReleasedAt": "2024-03-08T00:00:00Z",
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "5449704164:front",
+     "Kind": "front",
+     "URL": "https://images.example/059.png"
+    }
+   ],
+   "Metadata": {
+    "Set": "SOR",
+    "Number": "059",
+    "Name": "2-1B Surgical Droid",
+    "Type": "Unit",
+    "Rarity": "Common",
+    "FrontArt": "https://images.example/059.png",
+    "VariantType": "Normal",
+    "cid": "5449704164",
+    "MarketPrice": "",
+    "LowPrice": ""
+   },
+   "CardID": "card_f48fd14d33ce193089de6e3cb1086f21ed1f5b377e1d53310446827c70e73abe",
+   "Printings": [
+    {
+     "SourcePrintingID": "5449704164",
+     "SetCode": "SOR",
+     "SetName": "Spark of Rebellion",
+     "CollectorNumber": "059",
+     "Rarity": "Common",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": "2024-03-08T00:00:00Z",
+     "Metadata": {
+      "Set": "SOR",
+      "Number": "059",
+      "Name": "2-1B Surgical Droid",
+      "Type": "Unit",
+      "Rarity": "Common",
+      "FrontArt": "https://images.example/059.png",
+      "VariantType": "Normal",
+      "cid": "5449704164",
+      "MarketPrice": "",
+      "LowPrice": ""
+     },
+     "SourceImageIDs": [
+      "5449704164:front"
+     ],
+     "PrintingID": "printing_6fb2e353d17471c3fb1b3712071a120cae32f4c5b869f3de906dc68a9c62bc10"
+    }
+   ]
+  }
+ ]
+}

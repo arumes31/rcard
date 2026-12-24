@@ -1,0 +1,55 @@
+{
+ "Source": "hololive",
+ "Game": "hololive",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "hSD20-014",
+   "Name": "百灯キョーコの拡声器",
+   "SetCode": "hSD20",
+   "SetName": "hSD20",
+   "CollectorNumber": "hSD20-014",
+   "Language": "ja",
+   "Variant": "",
+   "Rarity": "U",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "hSD20-014:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:45177/wp-content/images/cardlist/hSD20/hSD20-014_U.png"
+    }
+   ],
+   "Metadata": {
+    "detail_href": "/cardlist/?id=3041\u0026view=text"
+   },
+   "CardID": "card_acdf0c520cdf24aba2809066c0b821b48e7b0f0f9d12bdc8bd61d906b9015e04",
+   "Printings": [
+    {
+     "SourcePrintingID": "hSD20-014",
+     "SetCode": "hSD20",
+     "SetName": "hSD20",
+     "CollectorNumber": "hSD20-014",
+     "Rarity": "U",
+     "Language": "ja",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "hSD20-014:front"
+     ],
+     "PrintingID": "printing_9b095d1f481e3de6335d94ff8d4d12dd012d954071ba12d2b86507a30de44ca0"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+{
+ "Source": "tcgdex",
+ "Game": "pokemon",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "SM1+-1",
+   "Name": "Pikachu",
+   "SetCode": "SM1+",
+   "SetName": "Sun \u0026 Moon",
+   "CollectorNumber": "1",
+   "Language": "ja",
+   "Variant": "",
+   "Rarity": "",
+   "ReleasedAt": "2017-01-27T00:00:00Z",
+   "SourceUpdatedAt": null,
+   "Images": null,
+   "Metadata": {
+    "id": "SM1+-1",
+    "localId": "1",
+    "name": "Pikachu",
+    "image": ""
+   },
+   "CardID": "card_f492931cf4e134aaf2670626b77fc5e2da6c842d9ea79d3f6720bc1aba3179e0",
+   "Printings": [
+    {
+     "SourcePrintingID": "SM1+-1",
+     "SetCode": "SM1+",
+     "SetName": "Sun \u0026 Moon",
+     "CollectorNumber": "1",
+     "Rarity": "",
+     "Language": "ja",
+     "Variant": "",
+     "ReleasedAt": "2017-01-27T00:00:00Z",
+     "Metadata": null,
+     "SourceImageIDs": [],
+     "PrintingID": "printing_722993a2c762e1459ec9fe1c9f0eaffd760d32518d4df87e6ae2b8c3e5a1a503"
+    }
+   ]
+  }
+ ]
+}

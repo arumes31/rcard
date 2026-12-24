@@ -102,12 +102,12 @@ test('another tab can change or clear the language preference', () => {
 
 test('dynamic translations preserve user names, numbers, and literal dollar signs', () => {
   const app = setup({ saved: 'de' });
-  assert.equal(app.window.PokgetI18n.t("Light's vault"), 'Sammlung von Light');
-  assert.equal(app.window.PokgetI18n.t('Edit $1 Pikachu'), '$1 Pikachu bearbeiten');
-  assert.equal(app.window.PokgetI18n.t('Stage 3 of 5'), 'Schritt 3 von 5');
-  assert.equal(app.window.PokgetI18n.t('Retry in 1:05'), 'Erneut versuchen in 1:05');
-  assert.equal(app.window.PokgetI18n.t('Unknown card title'), 'Unknown card title');
-  assert.equal(app.window.PokgetI18n.t('Stage 3 of 5'), 'Schritt 3 von 5');
-  assert.match(app.window.PokgetI18n.t('Use server image scan'), /Server erkennen/);
+  assert.equal(app.window.RcardI18n.t("Light's vault"), 'Sammlung von Light');
+  assert.equal(app.window.RcardI18n.t('Edit $1 Pikachu'), '$1 Pikachu bearbeiten');
+  assert.equal(app.window.RcardI18n.t('Stage 3 of 5'), 'Schritt 3 von 5');
+  assert.equal(app.window.RcardI18n.t('Retry in 1:05'), 'Erneut versuchen in 1:05');
+  assert.equal(app.window.RcardI18n.t('Unknown card title'), 'Unknown card title');
+  assert.equal(app.window.RcardI18n.t('Stage 3 of 5'), 'Schritt 3 von 5');
+  assert.match(app.window.RcardI18n.t('Use server image scan'), /Server erkennen/);
   app.mutate([{ type: 'characterData', target: { parentElement: null } }]);
 });

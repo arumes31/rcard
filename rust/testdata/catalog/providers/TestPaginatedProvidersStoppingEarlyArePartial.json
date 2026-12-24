@@ -1,0 +1,76 @@
+{
+ "Source": "gatcg",
+ "Game": "grand_archive",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": false,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "ed-1",
+   "Name": "Card",
+   "SetCode": "DOA",
+   "SetName": "Dawn of Ashes",
+   "CollectorNumber": "001",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Normal",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": null,
+   "Metadata": {
+    "uuid": "ga-c1",
+    "name": "Card",
+    "slug": "",
+    "editions": [
+     {
+      "uuid": "ed-1",
+      "card_id": "",
+      "collector_number": "001",
+      "image": "",
+      "rarity": 0,
+      "set": {
+       "id": "",
+       "prefix": "DOA",
+       "name": "Dawn of Ashes",
+       "language": "EN"
+      }
+     }
+    ]
+   },
+   "CardID": "card_62a07b20f1206c0658bb50f4e6a35181dc0651f5b07277453e8d1d116c9fb355",
+   "Printings": [
+    {
+     "SourcePrintingID": "ed-1",
+     "SetCode": "DOA",
+     "SetName": "Dawn of Ashes",
+     "CollectorNumber": "001",
+     "Rarity": "Normal",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "uuid": "ed-1",
+      "card_id": "",
+      "collector_number": "001",
+      "image": "",
+      "rarity": 0,
+      "set": {
+       "id": "",
+       "prefix": "DOA",
+       "name": "Dawn of Ashes",
+       "language": "EN"
+      }
+     },
+     "SourceImageIDs": [],
+     "PrintingID": "printing_5e5c5e61e41831f1b8895ad0a447d466ab41248d52e391b5df3afcc5b0787ace"
+    }
+   ]
+  }
+ ]
+}

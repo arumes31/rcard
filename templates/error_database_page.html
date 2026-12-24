@@ -6,7 +6,7 @@
     <script src="/static/js/theme.js?v={{ .BuildVersion }}"></script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title data-i18n>Pokget Misprint Encyclopedia</title>
+    <title data-i18n>Rcard Misprint Encyclopedia</title>
     <link rel="stylesheet" href="/static/css/tailwind.css?v={{ .BuildVersion }}">
     <script src="/static/js/alpine.min.js?v={{ .BuildVersion }}" defer></script>
     <script src="/static/js/dialogs.js?v={{ .BuildVersion }}" defer></script>
@@ -24,9 +24,13 @@
         <div class="flex items-center justify-between px-4 h-16 w-full max-w-6xl mx-auto">
             <a href="/" class="flex items-center gap-2.5 min-h-11">
                 <img src="/static/img/logo-128.webp?v={{ .BuildVersion }}" alt="" class="w-8 h-8">
-                <span data-i18n class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">Pokget</span>
+                <span data-i18n class="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">Rcard</span>
             </a>
+            {{ if .CanSubmit }}
+            <a data-i18n href="/?view=home" class="btn-ghost -mr-2 text-sm">Back to vault</a>
+            {{ else }}
             <a data-i18n href="/auth" class="btn-ghost -mr-2 text-sm">Sign in</a>
+            {{ end }}
         </div>
     </header>
     <main id="main-content" class="px-4 py-8 sm:py-10 w-full max-w-6xl mx-auto">

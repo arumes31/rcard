@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/auth/login"
+body = "email=harness%40example.test&password=wrong-password-123"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+Cookie = "_gorilla_csrf=MTc5NzY0MzcwMnxJakJ4VFdJdloyTnhRbkZwU1hKek5HNXNiek5ZVkV3clFubzVWVEE0VUV0MlkzSkdSamRqZG1aTlQyODlJZ289fDDtpSxG4p0ExBPk6bX-J_rC3cfNDnV72_snkTfEEcK_"
+X-CSRF-Token = "eyKd1RBOsDflw1BuhttbrTANZw5fi5avE3eZoDzqANSpgYYrF2S2n21tnkkQVozhj4yo22t7ZABhxtxN9zUwPg=="
+
+[response]
+status = 401
+optional_headers = []
+
+[response.headers]
+content-security-policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+content-type = "text/plain; charset=utf-8"
+permissions-policy = "camera=(self), microphone=(), geolocation=()"
+referrer-policy = "strict-origin-when-cross-origin"
+vary = "Cookie"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"

@@ -1,7 +1,7 @@
 (function registerMeasure(root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  root.PokgetMeasure = api;
+  root.RcardMeasure = api;
   root.document?.addEventListener('alpine:init', () => root.Alpine.data('cardMeasure', api.createMeasure));
 })(typeof globalThis !== 'undefined' ? globalThis : window, () => {
   'use strict';
@@ -162,6 +162,10 @@
     await image.decode();
     return image;
   }
+  function encodeCanvas(c) {
+    const webp = c.toDataURL('image/webp', 0.92);
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', 0.92);
+  }
   async function imageFromFile(file) {
     if (!file || ![ 'image/jpeg', 'image/png', 'image/webp' ].includes(file.type)) throw new Error('Choose a JPG, PNG or WebP image.');
     if (file.size > MAX_BYTES) throw new Error('This image is too large. Choose a file under 15 MB.');
@@ -178,7 +182,7 @@
       const output = canvas(image.width * scale, image.height * scale);
       output.getContext('2d').drawImage(image, 0, 0, output.width, output.height);
       return {
-        image: output.toDataURL('image/png'),
+        image: encodeCanvas(output),
         width: output.width,
         height: output.height
       };
@@ -237,18 +241,45 @@
     const src = source.getContext('2d').getImageData(0, 0, source.width, source.height);
     const height = Math.min(1600, image.height), output = canvas(height * ratio, height);
     const ctx = output.getContext('2d'), pixels = ctx.createImageData(output.width, output.height);
-    for (let y = 0; y < output.height; y++) for (let x = 0; x < output.width; x++) {
-      const p = map(x / (output.width - 1), y / (output.height - 1));
-      const sx = clamp(p.x / 100 * (image.width - 1), 0, image.width - 1), sy = clamp(p.y / 100 * (image.height - 1), 0, image.height - 1);
-      const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy, out = (y * output.width + x) * 4;
-      for (let c = 0; c < 4; c++) {
-        const at = (dx, dy) => src.data[(Math.min(iy + dy, image.height - 1) * image.width + Math.min(ix + dx, image.width - 1)) * 4 + c];
-        pixels.data[out + c] = at(0, 0) * (1 - fx) * (1 - fy) + at(1, 0) * fx * (1 - fy) + at(0, 1) * (1 - fx) * fy + at(1, 1) * fx * fy;
+    const srcData = src.data;
+    const srcW = image.width;
+    const srcMaxX = srcW - 1;
+    const srcMaxY = image.height - 1;
+    const outW = output.width;
+    const outH = output.height;
+    const outData = pixels.data;
+    for (let y = 0; y < outH; y++) {
+      const v = y / (outH - 1);
+      for (let x = 0; x < outW; x++) {
+        const p = map(x / (outW - 1), v);
+        const sx = clamp(p.x / 100 * srcMaxX, 0, srcMaxX);
+        const sy = clamp(p.y / 100 * srcMaxY, 0, srcMaxY);
+        const ix = sx | 0;
+        const iy = sy | 0;
+        const ix1 = ix < srcMaxX ? ix + 1 : srcMaxX;
+        const iy1 = iy < srcMaxY ? iy + 1 : srcMaxY;
+        const fx = sx - ix;
+        const fy = sy - iy;
+        const w00 = (1 - fx) * (1 - fy);
+        const w10 = fx * (1 - fy);
+        const w01 = (1 - fx) * fy;
+        const w11 = fx * fy;
+        const row0 = iy * srcW;
+        const row1 = iy1 * srcW;
+        const i00 = (row0 + ix) * 4;
+        const i10 = (row0 + ix1) * 4;
+        const i01 = (row1 + ix) * 4;
+        const i11 = (row1 + ix1) * 4;
+        const out = (y * outW + x) * 4;
+        outData[out] = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+        outData[out + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+        outData[out + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+        outData[out + 3] = srcData[i00 + 3] * w00 + srcData[i10 + 3] * w10 + srcData[i01 + 3] * w01 + srcData[i11 + 3] * w11;
       }
     }
     ctx.putImageData(pixels, 0, 0);
     return {
-      image: output.toDataURL('image/png'),
+      image: encodeCanvas(output),
       width: output.width,
       height: output.height
     };
@@ -546,7 +577,7 @@
           this.sides[side] = {
             ...emptySide(),
             ...image,
-            original: image.image
+            original: ''
           };
           this.perspective = false;
           this.fit();
@@ -584,11 +615,11 @@
           if (Math.min(image.width, image.height) < 100 || Math.max(image.width, image.height) > 12e3) throw new Error('dimensions');
           const scale = Math.min(1, 2e3 / Math.max(image.width, image.height)), out = canvas(image.width * scale, image.height * scale);
           out.getContext('2d').drawImage(image, 0, 0, out.width, out.height);
-          const data = out.toDataURL('image/png');
+          const data = encodeCanvas(out);
           this.sides[this.side] = {
             ...emptySide(),
             image: data,
-            original: data,
+            original: '',
             width: out.width,
             height: out.height
           };
@@ -658,6 +689,7 @@
         try {
           const result = await rectifyImage(this.current.image, this.corners, Number(this.ratio));
           if (!alive) return;
+          if (!this.current.original) this.current.original = this.current.image;
           Object.assign(this.current, result);
           this.current.guides = {
             outer: {
@@ -695,8 +727,9 @@
           ctx.translate(out.width / 2, out.height / 2);
           ctx.rotate(angle);
           ctx.drawImage(image, -image.width / 2, -image.height / 2);
+          if (!this.current.original) this.current.original = this.current.image;
           Object.assign(this.current, {
-            image: out.toDataURL('image/png'),
+            image: encodeCanvas(out),
             width: out.width,
             height: out.height
           });
@@ -719,8 +752,9 @@
           const o = this.current.guides.outer, x = o.left / 100 * img.width, y = o.top / 100 * img.height, width = (o.right - o.left) / 100 * img.width, height = (o.bottom - o.top) / 100 * img.height;
           const out = canvas(width, height);
           out.getContext('2d').drawImage(img, x, y, width, height, 0, 0, out.width, out.height);
+          if (!this.current.original) this.current.original = this.current.image;
           Object.assign(this.current, {
-            image: out.toDataURL('image/png'),
+            image: encodeCanvas(out),
             width: out.width,
             height: out.height,
             guides: croppedGuides(this.current.guides)
@@ -843,12 +877,12 @@
           sides: clone(this.sides)
         } ];
         download(new Blob([ JSON.stringify({
-          app: 'Pokget Measure',
+          app: 'Rcard Measure',
           version: 1,
           records: records
         }, null, 2) ], {
           type: 'application/json'
-        }), history ? 'pokget-measure-history.json' : 'pokget-measurement.json');
+        }), history ? 'rcard-measure-history.json' : 'rcard-measurement.json');
       },
       async exportPNG() {
         if (!this.ready || this.busy) return;
@@ -857,14 +891,15 @@
         try {
           const img = await readImage(this.current.image);
           if (!alive) return;
+          const t = (text) => (window.RcardI18n?.t ? window.RcardI18n.t(text) : text);
           const out = canvas(1e3, 1200), ctx = out.getContext('2d');
           ctx.fillStyle = '#171821';
           ctx.fillRect(0, 0, 1e3, 1200);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 30px system-ui';
-          ctx.fillText((this.title || 'Pokget · Centering').slice(0, 50), 40, 55);
+          ctx.fillText((this.title || t('Card centering')).slice(0, 50), 40, 55);
           ctx.font = '20px system-ui';
-          ctx.fillText(this.side === 'front' ? 'Front measurement' : 'Back measurement', 40, 90);
+          ctx.fillText(t(this.gradeScope === 'both' ? 'Front + back together' : (this.side === 'front' ? 'Front measurement' : 'Back measurement')), 40, 90);
           const scale = Math.min(920 / img.width, 740 / img.height), w = img.width * scale, h = img.height * scale, x = (1e3 - w) / 2, y = 120 + (740 - h) / 2;
           ctx.drawImage(img, x, y, w, h);
           for (const line of this.guideList) {
@@ -885,14 +920,14 @@
           ctx.font = 'bold 28px monospace';
           ctx.fillText(`L/R ${this.format(this.metrics.lr)}     T/B ${this.format(this.metrics.tb)}`, 40, 910);
           ctx.font = '20px system-ui';
-          this.gradeRows('side').forEach((r, i) => ctx.fillText(`${r.company}: ${r.display} · ${r.detail}`.slice(0, 44), 40 + i % 2 * 480, 960 + Math.floor(i / 2) * 45));
+          this.gradeRows(this.gradeScope).forEach((r, i) => ctx.fillText(`${r.company}: ${r.display} · ${t(r.detail)}`.slice(0, 44), 40 + i % 2 * 480, 960 + Math.floor(i / 2) * 45));
           ctx.fillStyle = '#c6c3cf';
           ctx.font = '17px system-ui';
-          ctx.fillText('Centering estimate only. Corners, edges and surface are not assessed.', 40, 1135);
-          ctx.fillText('Based on manually confirmed guides · pokget', 40, 1165);
+          ctx.fillText(t('Centering estimate only. Corners, edges and surface are not assessed.'), 40, 1135);
+          ctx.fillText(t('Based on manually confirmed guides · rcard'), 40, 1165);
           const blob = await new Promise(resolve => out.toBlob(resolve, 'image/png'));
           if (!blob) throw new Error;
-          download(blob, `pokget-centering-${this.side}.png`);
+          download(blob, `rcard-centering-${this.side}.png`);
           this.notice = 'Result image exported.';
         } catch {
           this.error = 'Could not export the result image.';

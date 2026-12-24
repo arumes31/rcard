@@ -1,7 +1,7 @@
 // Decorative artwork only. No authentication state or persistent storage.
 (() => {
-    if (document.pokgetFoilArt) return;
-    document.pokgetFoilArt = true;
+    if (document.rcardFoilArt) return;
+    document.rcardFoilArt = true;
 
     const collections = [
         { id: 'celestial', names: ['Tidal prism', 'Aurora shard', 'Solstice'] },

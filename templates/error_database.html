@@ -118,7 +118,7 @@
             @click.outside="showSubmitErrorModal = false; $nextTick(() => $refs.submitErrorTrigger?.focus())">
             <div class="flex items-center justify-between">
                 <div><h3 data-i18n id="submit-error-title" class="font-display text-xl font-bold text-zinc-100">Report a misprint</h3></div>
-                <button data-i18n-attrs="aria-label" type="button" @click="showSubmitErrorModal = false; $nextTick(() => $refs.submitErrorTrigger?.focus())" aria-label="Close submission dialog"
+                <button data-i18n-attrs="aria-label title" type="button" @click="showSubmitErrorModal = false; $nextTick(() => $refs.submitErrorTrigger?.focus())" aria-label="Close submission dialog" title="Close submission dialog"
                     class="btn-ghost -mr-2 min-h-11 px-2">
                     <span class="material-symbols-outlined text-lg">close</span>
                 </button>

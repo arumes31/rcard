@@ -1,0 +1,135 @@
+{
+ "Source": "fftcg",
+ "Game": "fftcg",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "1-001H",
+   "Name": "Auron",
+   "SetCode": "Opus 1",
+   "SetName": "Opus I",
+   "CollectorNumber": "1-001H",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Hero",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "1-001H:front",
+     "Kind": "front",
+     "URL": "https://fftcg.cdn.sewest.net/images/cards/full/1-001H_eg.jpg"
+    }
+   ],
+   "Metadata": {
+    "id": 1,
+    "code": "1-001H",
+    "image": "{\"1\": {\"alt\": \"1-001H\", \"title\": \"1-001H\", \"filename\": \"images/cards/full/1-001H_eg.jpg\"}}",
+    "element": [
+     "火"
+    ],
+    "rarity": "H",
+    "cost": "6",
+    "power": "9000",
+    "category_1": "",
+    "category_2": "",
+    "multicard": null,
+    "ex_burst": null,
+    "set": [
+     "Opus I"
+    ],
+    "name_en": "Auron",
+    "type_en": "Forward",
+    "job_en": "",
+    "text_en": "",
+    "name_ja": "アーロン",
+    "type_ja": "",
+    "job_ja": "",
+    "text_ja": "",
+    "name_de": "Auron",
+    "type_de": "",
+    "job_de": "",
+    "text_de": "",
+    "name_es": "",
+    "type_es": "",
+    "job_es": "",
+    "text_es": "",
+    "name_fr": "",
+    "type_fr": "",
+    "job_fr": "",
+    "text_fr": "",
+    "name_it": "",
+    "type_it": "",
+    "job_it": "",
+    "text_it": ""
+   },
+   "CardID": "card_dab25b794fa396b7f47c055788ca74030020c086926ca1fe1ae12652cdfeb388",
+   "Printings": [
+    {
+     "SourcePrintingID": "1-001H",
+     "SetCode": "Opus 1",
+     "SetName": "Opus I",
+     "CollectorNumber": "1-001H",
+     "Rarity": "Hero",
+     "Language": "en",
+     "Variant": "",
+     "ReleasedAt": null,
+     "Metadata": {
+      "id": 1,
+      "code": "1-001H",
+      "image": "{\"1\": {\"alt\": \"1-001H\", \"title\": \"1-001H\", \"filename\": \"images/cards/full/1-001H_eg.jpg\"}}",
+      "element": [
+       "火"
+      ],
+      "rarity": "H",
+      "cost": "6",
+      "power": "9000",
+      "category_1": "",
+      "category_2": "",
+      "multicard": null,
+      "ex_burst": null,
+      "set": [
+       "Opus I"
+      ],
+      "name_en": "Auron",
+      "type_en": "Forward",
+      "job_en": "",
+      "text_en": "",
+      "name_ja": "アーロン",
+      "type_ja": "",
+      "job_ja": "",
+      "text_ja": "",
+      "name_de": "Auron",
+      "type_de": "",
+      "job_de": "",
+      "text_de": "",
+      "name_es": "",
+      "type_es": "",
+      "job_es": "",
+      "text_es": "",
+      "name_fr": "",
+      "type_fr": "",
+      "job_fr": "",
+      "text_fr": "",
+      "name_it": "",
+      "type_it": "",
+      "job_it": "",
+      "text_it": ""
+     },
+     "SourceImageIDs": [
+      "1-001H:front"
+     ],
+     "PrintingID": "printing_48b3087eaa528c137f6cbb6faa7861c52340ef1f0aaa5ee5e4121c7d7e86166d"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,120 @@
+<div class="app-page" x-data="{
+    showNewBinderModal: false,
+    createError: '',
+    sortBinders(mode) {
+        const cards = [...this.$refs.binderGrid.querySelectorAll('[data-binder-card]')];
+        cards.sort((a, b) => mode === 'count'
+            ? Number(b.dataset.count) - Number(a.dataset.count)
+            : a.dataset.name.localeCompare(b.dataset.name));
+        cards.forEach(card => this.$refs.binderGrid.appendChild(card));
+    }
+}" x-init="$nextTick(() => sortBinders('name'))">
+    
+    <div class="page-header">
+        <div>
+            <h2 data-i18n class="page-title">Binders</h2>
+            <p data-i18n class="page-description">Group your cards by set, collection, deck, or any system that works for you.</p>
+        </div>
+        
+        <button data-i18n type="button" x-ref="newBinderTrigger" @click="createError = ''; showNewBinderModal = true; $nextTick(() => $refs.binderName.focus())"
+                class="btn-primary w-full sm:w-auto">
+            <span class="material-symbols-outlined text-[20px]">book</span>
+            New binder
+        </button>
+        
+    </div>
+
+    
+    
+    <div class="binder-sort-row">
+        <p class="text-sm font-semibold text-zinc-600 dark:text-zinc-300">2 <span data-i18n>binders</span></p>
+        <label data-i18n class="binder-sort text-xs font-bold text-zinc-600 dark:text-zinc-300">Sort
+            <select data-i18n-attrs="aria-label" class="form-control min-h-11 min-w-0 flex-1 py-0 pr-9" @change="sortBinders($event.target.value)" aria-label="Sort binders">
+                <option data-i18n value="name">Name</option><option data-i18n value="count">Most cards</option>
+            </select>
+        </label>
+    </div>
+    
+    <div x-ref="binderGrid" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        
+        <button type="button" hx-get="/binders/[..]" hx-target="#main-content"
+             hx-push-url="/?view=binders&amp;binder=[..]"
+             data-binder-card data-name="New binder" data-count="0"
+             class="card group flex min-h-28 w-full items-center gap-4 overflow-hidden p-4 text-left transition hover:border-red-500/50 hover:shadow-[0_0_16px_rgba(239,68,68,0.2)]">
+
+            
+            <div class="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-red-950/50 border border-red-500/30 text-red-400 shadow-[0_0_10px_rgba(239,68,68,0.2)] transition-transform group-hover:scale-105">
+                <span class="material-symbols-outlined text-2xl">auto_stories</span>
+            </div>
+            <div class="min-w-0 flex-1">
+                <h3 class="truncate text-base font-bold text-zinc-100 transition-colors group-hover:text-red-400 font-mono">New binder</h3>
+                <p class="mt-1 line-clamp-2 text-xs leading-5 text-zinc-600 dark:text-zinc-300">d</p>
+                <span class="status-badge mt-2 border-red-500/30 bg-red-950/40 text-red-300">0 <span data-i18n>cards</span></span>
+            </div>
+            <span class="material-symbols-outlined flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#121216] border border-red-500/20 text-red-400 transition group-hover:bg-red-600 group-hover:shadow-[0_0_12px_rgba(239,68,68,0.5)] group-hover:text-white">arrow_forward</span>
+        </button>
+        
+        <button type="button" hx-get="/binders/[..]" hx-target="#main-content"
+             hx-push-url="/?view=binders&amp;binder=[..]"
+             data-binder-card data-name="Holo binder" data-count="1"
+             class="card group flex min-h-28 w-full items-center gap-4 overflow-hidden p-4 text-left transition hover:border-red-500/50 hover:shadow-[0_0_16px_rgba(239,68,68,0.2)]">
+
+            
+            <div class="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-red-950/50 border border-red-500/30 text-red-400 shadow-[0_0_10px_rgba(239,68,68,0.2)] transition-transform group-hover:scale-105">
+                <span class="material-symbols-outlined text-2xl">auto_stories</span>
+            </div>
+            <div class="min-w-0 flex-1">
+                <h3 class="truncate text-base font-bold text-zinc-100 transition-colors group-hover:text-red-400 font-mono">Holo binder</h3>
+                <p class="mt-1 line-clamp-2 text-xs leading-5 text-zinc-600 dark:text-zinc-300">Shiny things</p>
+                <span class="status-badge mt-2 border-red-500/30 bg-red-950/40 text-red-300">1 <span data-i18n>card</span></span>
+            </div>
+            <span class="material-symbols-outlined flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#121216] border border-red-500/20 text-red-400 transition group-hover:bg-red-600 group-hover:shadow-[0_0_12px_rgba(239,68,68,0.5)] group-hover:text-white">arrow_forward</span>
+        </button>
+        
+    </div>
+
+    
+    <div x-show="showNewBinderModal" role="dialog" aria-modal="true" aria-labelledby="new-binder-title"
+         @keydown.escape.window="if (showNewBinderModal) { showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus()) }"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 translate-y-10"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/75 backdrop-blur-sm"
+         x-cloak>
+         <div class="card w-full sm:max-w-md rounded-b-none sm:rounded-b-2xl p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
+              style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom))" @click.away="showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus())">
+            <div class="flex justify-between items-center">
+                 <h3 data-i18n id="new-binder-title" class="font-display text-xl font-bold text-zinc-100">New binder</h3>
+                 <button data-i18n-attrs="aria-label" type="button" aria-label="Close new binder dialog" @click="showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus())" class="btn-ghost min-h-11 px-2.5 -mr-2 -mt-1">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <form hx-post="/binders/create" hx-target="#main-content"
+                @htmx:before-request="createError = ''"
+                @htmx:after-request="if ($event.detail.successful) { showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus()) } else { createError = $event.detail.xhr.responseText.trim() || 'Unable to create binder' }"
+                class="space-y-4">
+                <input type="hidden" name="gorilla.csrf.Token" value="[..]">
+                <p data-i18n x-show="createError" x-text="createError" role="alert" aria-live="assertive"
+                    class="rounded-xl bg-red-950/70 border border-red-500/40 px-3.5 py-3 text-sm font-medium text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.2)]"></p>
+
+                <div>
+                    <label data-i18n for="new-binder-name" class="label">Binder name</label>
+                    <input data-i18n-attrs="placeholder" id="new-binder-name" x-ref="binderName" type="text" name="name" required maxlength="80" placeholder="e.g. Base Set master set"
+                           class="input">
+                </div>
+
+                <div>
+                    <label data-i18n for="new-binder-description" class="label">Description <span data-i18n class="normal-case tracking-normal text-zinc-400 dark:text-zinc-300">(optional)</span></label>
+                    <textarea data-i18n-attrs="placeholder" id="new-binder-description" name="description" maxlength="240" placeholder="What belongs in this binder?" rows="3"
+                              class="input min-h-24 py-2.5"></textarea>
+                </div>
+
+                <button data-i18n type="submit" class="btn-primary w-full min-h-12 text-base">
+                    <span class="material-symbols-outlined text-[20px]">bookmark_add</span>
+                    Create binder
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

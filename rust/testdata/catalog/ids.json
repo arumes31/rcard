@@ -1,0 +1,14 @@
+{
+ "canon|Card|x": "ERR:catalog: invalid id kind \"Card\"",
+ "canon|card_image|a,bc": "card_image_3fafa1cf2f19a7c1129beb20cf0983f73a489a221fc0dd2f16d1be292d089205",
+ "canon|card|": "ERR:catalog: canonical id requires at least one part",
+ "canon|card|ab,c": "card_601d5476e2ccfe2c87a2bba7a322659734a05749d5b5aa781f513e4912db0d5f",
+ "canon|card|x, ": "ERR:catalog: canonical id parts must not be empty",
+ "card|scryfall|0000579f-7b35-4ed3-b44c-db2a538066fe|ja": "card_3bda4e68157f2c465133a2f55a47ad8fd564a8731d046a8eef8e60a243647c32",
+ "card|tcgdex|base1-4|en": "card_fdc3e8260643c486d7f1c15a04de10c6f8b0b03d0a4af585e685c2dc6b1c1ce3",
+ "card|tcgdex|ポケモン|zh-tw": "card_d47e6e01f9334ded8c3131cfd8a8aac76fa33de23af89877fcf0ba7fbd506171",
+ "card|weiss_official|NIK/S135-E063|en": "card_dd77b7a2a63b4d7f287ac173bd874aec15a5e120057b5928b31376b00b5f0d00",
+ "printing|tcgcsv|123|en|Foil": "printing_7de5471f186f25962624b8d9c95ff27113423ca6f8e0f1499e7cd870db5a6ae0",
+ "printing|tcgdex|base1-4|en|": "printing_2d074af4a546b42720425b371c179ca55797c49943abb24c2839688d69887dd8",
+ "printing|tcgdex|base1-4|en|Normal": "printing_2d074af4a546b42720425b371c179ca55797c49943abb24c2839688d69887dd8"
+}

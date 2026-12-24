@@ -8,11 +8,11 @@ const test = require('node:test');
 const projectRoot = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePath), 'utf8');
 
-test('rolling counters render configurable labels as text', () => {
+test('haptics use delegated document listener and no dead rolling counter remains', () => {
   const vault = read('static/js/vault.js');
 
-  assert.match(vault, /obj\.textContent = prefix \+ value\.toLocaleString\(\) \+ suffix;/);
-  assert.doesNotMatch(vault, /obj\.innerHTML = prefix/);
+  assert.doesNotMatch(vault, /initRollingNumbers|animateValue|obj\.innerHTML/);
+  assert.match(vault, /document\.addEventListener\('click'/);
 });
 
 test('automated workflows declare least-privilege repository access', () => {
@@ -26,7 +26,7 @@ test('the published image ships minified and validated JavaScript', () => {
   // The Dockerfile builds the assets itself; a host-side dist/ never reaches the image.
   const dockerfile = read('Dockerfile');
   assert.match(dockerfile, /RUN npm run build:static && npm run check:static/);
-  assert.match(dockerfile, /COPY --chown=pokget:pokget --from=static-assets \/app\/dist\/static \.\/static/);
+  assert.match(dockerfile, /COPY --chown=rcard:rcard --from=static-assets \/app\/dist\/static \.\/static/);
   assert.match(read('.dockerignore'), /^dist\r?$/m);
   const workflow = read('.github/workflows/pipeline.yml');
   const dockerJob = workflow.slice(workflow.indexOf('\n  docker:'));

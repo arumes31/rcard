@@ -140,7 +140,7 @@
     <script src="/static/js/theme.js?v={{ .BuildVersion }}"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title data-i18n>Settings | Pokget</title>
+    <title data-i18n>Settings | Rcard</title>
     <link rel="stylesheet" href="/static/css/tailwind.css?v={{ .BuildVersion }}">
     <script src="/static/js/alpine.min.js?v={{ .BuildVersion }}" defer></script>
     <script src="/static/js/htmx.min.js?v={{ .BuildVersion }}"></script>
@@ -153,10 +153,10 @@
         style="padding-top: max(1.5rem, env(safe-area-inset-top)); padding-bottom: max(1.5rem, env(safe-area-inset-bottom))">
         <!-- Header -->
         <header class="flex items-center gap-2">
-            <a data-i18n-attrs="aria-label" href="/" class="btn-ghost -ml-2 min-h-11 px-2" aria-label="Back to vault">
+            <a data-i18n-attrs="aria-label title" href="/" class="btn-ghost -ml-2 min-h-11 px-2" aria-label="Back to vault" title="Back to vault">
                 <span class="material-symbols-outlined">arrow_back</span>
             </a>
-            <h1 data-i18n class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Pokget</h1>
+            <h1 data-i18n class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Rcard</h1>
         </header>
 
         {{ template "settings" . }}

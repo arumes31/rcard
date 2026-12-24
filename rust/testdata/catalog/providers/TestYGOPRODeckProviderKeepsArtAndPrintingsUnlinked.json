@@ -1,0 +1,82 @@
+{
+ "Source": "ygoprodeck",
+ "Game": "yugioh",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "1.2:2026-01-02",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "42",
+   "Name": "Dragon",
+   "SetCode": "TIN-001",
+   "SetName": "Tin",
+   "CollectorNumber": "TIN-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "Rare",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "42:art:42",
+     "Kind": "front",
+     "URL": "https://images.example/42.jpg"
+    },
+    {
+     "SourceImageID": "42:art:43",
+     "Kind": "front",
+     "URL": "https://images.example/43.jpg"
+    }
+   ],
+   "Metadata": {
+    "id": 42,
+    "name": "Dragon",
+    "card_sets": [
+     {
+      "set_name": "Tin",
+      "set_code": "TIN-001",
+      "set_rarity": "Rare",
+      "set_rarity_code": ""
+     }
+    ],
+    "card_images": [
+     {
+      "id": 42,
+      "image_url": "https://images.example/42.jpg"
+     },
+     {
+      "id": 43,
+      "image_url": "https://images.example/43.jpg"
+     }
+    ]
+   },
+   "CardID": "card_0d02a19c5cbff025b479270605c4c15bf538b21a90f05a560da26aca00e380d6",
+   "Printings": [
+    {
+     "SourcePrintingID": "TIN-001:Rare",
+     "SetCode": "TIN-001",
+     "SetName": "Tin",
+     "CollectorNumber": "TIN-001",
+     "Rarity": "Rare",
+     "Language": "en",
+     "Variant": "Rare",
+     "ReleasedAt": null,
+     "Metadata": {
+      "set_name": "Tin",
+      "set_code": "TIN-001",
+      "set_rarity": "Rare",
+      "set_rarity_code": ""
+     },
+     "SourceImageIDs": null,
+     "PrintingID": "printing_d62cdc3ad565f6a69a0b0506dfd4319b4927376a09cb200d3e78d498c12146a1"
+    }
+   ]
+  }
+ ]
+}

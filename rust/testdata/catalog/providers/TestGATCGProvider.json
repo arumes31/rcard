@@ -1,0 +1,153 @@
+{
+ "Source": "gatcg",
+ "Game": "grand_archive",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "ed-1",
+   "Name": "Apotheosis Rite",
+   "SetCode": "P24",
+   "SetName": "Promotional 2024",
+   "CollectorNumber": "000",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Collector Promo Rare",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "ed-1:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:35493/cards/images/2zw7a98f7b.jpg"
+    }
+   ],
+   "Metadata": {
+    "uuid": "ga-c1",
+    "name": "Apotheosis Rite",
+    "slug": "",
+    "editions": [
+     {
+      "uuid": "ed-1",
+      "card_id": "",
+      "collector_number": "000",
+      "image": "/cards/images/2zw7a98f7b.jpg",
+      "rarity": 8,
+      "set": {
+       "id": "muw6lmtzwg",
+       "prefix": "P24",
+       "name": "Promotional 2024",
+       "language": "EN"
+      }
+     }
+    ]
+   },
+   "CardID": "card_62a07b20f1206c0658bb50f4e6a35181dc0651f5b07277453e8d1d116c9fb355",
+   "Printings": [
+    {
+     "SourcePrintingID": "ed-1",
+     "SetCode": "P24",
+     "SetName": "Promotional 2024",
+     "CollectorNumber": "000",
+     "Rarity": "Collector Promo Rare",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "uuid": "ed-1",
+      "card_id": "",
+      "collector_number": "000",
+      "image": "/cards/images/2zw7a98f7b.jpg",
+      "rarity": 8,
+      "set": {
+       "id": "muw6lmtzwg",
+       "prefix": "P24",
+       "name": "Promotional 2024",
+       "language": "EN"
+      }
+     },
+     "SourceImageIDs": [
+      "ed-1:front"
+     ],
+     "PrintingID": "printing_5e5c5e61e41831f1b8895ad0a447d466ab41248d52e391b5df3afcc5b0787ace"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "ed-2",
+   "Name": "Second Card",
+   "SetCode": "DOA",
+   "SetName": "Dawn of Ashes",
+   "CollectorNumber": "001",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Rare",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "ed-2:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:35493/cards/images/second.jpg"
+    }
+   ],
+   "Metadata": {
+    "uuid": "ga-c2",
+    "name": "Second Card",
+    "slug": "",
+    "editions": [
+     {
+      "uuid": "ed-2",
+      "card_id": "",
+      "collector_number": "001",
+      "image": "/cards/images/second.jpg",
+      "rarity": 3,
+      "set": {
+       "id": "",
+       "prefix": "DOA",
+       "name": "Dawn of Ashes",
+       "language": "EN"
+      }
+     }
+    ]
+   },
+   "CardID": "card_c6e6c581e6b270253385c30f40737bb1f338da1b4616146d0a2e4b1fc5aedf9b",
+   "Printings": [
+    {
+     "SourcePrintingID": "ed-2",
+     "SetCode": "DOA",
+     "SetName": "Dawn of Ashes",
+     "CollectorNumber": "001",
+     "Rarity": "Rare",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "uuid": "ed-2",
+      "card_id": "",
+      "collector_number": "001",
+      "image": "/cards/images/second.jpg",
+      "rarity": 3,
+      "set": {
+       "id": "",
+       "prefix": "DOA",
+       "name": "Dawn of Ashes",
+       "language": "EN"
+      }
+     },
+     "SourceImageIDs": [
+      "ed-2:front"
+     ],
+     "PrintingID": "printing_1d73140a854cc7c7a85c58196ba4950068a2df9b3c7037d5c6a1d62c88e0fb63"
+    }
+   ]
+  }
+ ]
+}

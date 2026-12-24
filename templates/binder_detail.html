@@ -1,17 +1,17 @@
 <div class="app-page" x-data="{ autoNameError: '' }">
     <div class="flex items-center gap-2">
-        <button data-i18n-attrs="aria-label" type="button" hx-get="/binders" hx-target="#main-content" hx-push-url="/?view=binders"
-            aria-label="Back to binders" class="btn-ghost min-h-11 px-2.5 -ml-2">
+        <button data-i18n-attrs="aria-label title" type="button" hx-get="/binders" hx-target="#main-content" hx-push-url="/?view=binders"
+            aria-label="Back to binders" title="Back to binders" class="btn-ghost min-h-11 px-2.5 -ml-2">
             <span class="material-symbols-outlined">arrow_back</span>
         </button>
         <div class="min-w-0">
             <div class="flex items-center gap-1">
                 <h2 id="binder-title" class="page-title min-w-0 break-words">{{ .Binder.Name }}</h2>
-                <button data-i18n-attrs="aria-label" type="button" hx-post="/binders/auto-name" hx-swap="none"
+                <button data-i18n-attrs="aria-label title" type="button" hx-post="/binders/auto-name" hx-swap="none"
                     hx-vals='{"binder_id":"{{ .Binder.ID }}"}'
                     @htmx:before-request="autoNameError = ''"
                     @htmx:after-request="if ($event.detail.successful) { document.getElementById('binder-title').textContent = JSON.parse($event.detail.xhr.responseText).name } else { autoNameError = $event.detail.xhr.responseText.trim() || 'Unable to generate a name' }"
-                    aria-label="Generate a binder name from its cards"
+                    aria-label="Generate a binder name from its cards" title="Generate a binder name from its cards"
                     class="material-symbols-outlined text-[20px] text-red-500 hover:text-red-400 transition-colors min-h-11 min-w-11 inline-flex items-center justify-center shrink-0">auto_awesome</button>
             </div>
             <p class="page-description break-words">{{ .Binder.Description }}</p>
@@ -66,7 +66,7 @@
             <h3 data-i18n class="text-xl font-bold text-zinc-100">This binder is empty</h3>
             <p data-i18n class="text-sm mt-2 max-w-sm leading-6 text-zinc-600 dark:text-zinc-300">Choose a card in your vault, open its edit menu, and assign it to this binder.</p>
             <button data-i18n type="button" class="btn-primary mt-5" hx-get="/dashboard" hx-target="#main-content" hx-push-url="/?view=home"
-                hx-on::before-request="window.dispatchEvent(new CustomEvent('pokget-view-change', { detail: { view: 'home' } }))">Open your vault</button>
+                hx-on::before-request="window.dispatchEvent(new CustomEvent('rcard-view-change', { detail: { view: 'home' } }))">Open your vault</button>
         </div>
         {{ end }}
     </div>

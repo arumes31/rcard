@@ -1,0 +1,25 @@
+[request]
+method = "POST"
+path = "/wantlist/add"
+body = "card_id=op01-016&target_price=12.5&notes=n"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+Cookie = "session=MTc5NzY0MzcwMnxRcGthWXpacmRCR2JkbUtnX2diYWFOSXU4WjBtelhNZ3RDRXhXcUlickRPVTN6aUFhbzlTZjE2LW9WU3JBbDFaeG5xNEl4dGtQcVNCMFhOTmZ2bFFfeTRFSm12TzRVU0xsc2JBT0Y5VWVwMlE3cm5xa1hKLWI3SEFjZk1Yb3VOOHNjMU9FS21HV0w5MXgwYXo5ZkI3RzFnNTJvU1AtR0dweHhnc3hGcEFVeXBXSHdickl3bTJ5UT09fNBVQ-7p6Yqln3LGGrmUrbIQmOjRfHWHBaeJQSyuJ9Fh; _gorilla_csrf=MTc5NzY0MzcwMnxJakJ4VFdJdloyTnhRbkZwU1hKek5HNXNiek5ZVkV3clFubzVWVEE0VUV0MlkzSkdSamRqZG1aTlQyODlJZ289fDDtpSxG4p0ExBPk6bX-J_rC3cfNDnV72_snkTfEEcK_"
+X-CSRF-Token = "eyKd1RBOsDflw1BuhttbrTANZw5fi5avE3eZoDzqANSpgYYrF2S2n21tnkkQVozhj4yo22t7ZABhxtxN9zUwPg=="
+
+[response]
+status = 200
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache"
+content-security-policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+content-type = "text/html; charset=utf-8"
+hx-trigger = '{"notify": {"msg": "Identify Success: Grail added to Hunt", "type": "success"}}'
+permissions-policy = "camera=(self), microphone=(), geolocation=()"
+referrer-policy = "strict-origin-when-cross-origin"
+vary = "Cookie"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"

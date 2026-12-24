@@ -1,7 +1,7 @@
 // A presentation timeline after the server has saved the authenticated session.
 (() => {
-    if (document.pokgetPackTransition) return;
-    document.pokgetPackTransition = true;
+    if (document.rcardPackTransition) return;
+    document.rcardPackTransition = true;
     let active = null;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const stages = [[0, 'login-success'], [400, 'pack-enter'], [1200, 'pack-tension'],
@@ -44,7 +44,7 @@
             cancelAnimationFrame(frame);
             clearTimeout(deadline);
             // The browser carries the final frame into the destination when supported.
-            document.pokgetPackNavigation = !skip && !reduced;
+            document.rcardPackNavigation = !skip && !reduced;
             overlay.dataset.stage = 'complete';
             if (replace) location.replace(destination);
             else location.assign(destination);

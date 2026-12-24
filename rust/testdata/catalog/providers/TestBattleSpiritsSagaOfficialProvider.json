@@ -1,0 +1,97 @@
+{
+ "Source": "battlespirits_official",
+ "Game": "battlespirits_saga",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 2
+ },
+ "Records": [
+  {
+   "SourceCardID": "BSS06-001",
+   "Name": "Absolute Divinity Amaterasu Dragon",
+   "SetCode": "BSS06",
+   "SetName": "[BSS06] GENERATIONAL LINK",
+   "CollectorNumber": "BSS06-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "X",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BSS06-001:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:41231/images/cards/card/BSS06-001.png"
+    }
+   ],
+   "Metadata": {
+    "series_id": "575006",
+    "visual_id": "BSS06-001"
+   },
+   "CardID": "card_28822a56aeb9a9441d25e8746f710fe79ac660ae335cac2cc14034c88027c47d",
+   "Printings": [
+    {
+     "SourcePrintingID": "BSS06-001",
+     "SetCode": "BSS06",
+     "SetName": "[BSS06] GENERATIONAL LINK",
+     "CollectorNumber": "BSS06-001",
+     "Rarity": "X",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "BSS06-001:front"
+     ],
+     "PrintingID": "printing_a8207b4698e938e44473772e0e5c27c0b877ee10860d3db893f729b138c59a6a"
+    }
+   ]
+  },
+  {
+   "SourceCardID": "BSS06-001_p4",
+   "Name": "Absolute Divinity Amaterasu Dragon",
+   "SetCode": "BSS06",
+   "SetName": "[BSS06] GENERATIONAL LINK",
+   "CollectorNumber": "BSS06-001",
+   "Language": "en",
+   "Variant": "",
+   "Rarity": "X",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "BSS06-001_p4:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:41231/images/cards/card/BSS06-001_p4.png"
+    }
+   ],
+   "Metadata": {
+    "series_id": "575006",
+    "visual_id": "BSS06-001_p4"
+   },
+   "CardID": "card_5179572a381061db9a366e15059231f35b0195f13f34a87e8d5054c10e03f95f",
+   "Printings": [
+    {
+     "SourcePrintingID": "BSS06-001_p4",
+     "SetCode": "BSS06",
+     "SetName": "[BSS06] GENERATIONAL LINK",
+     "CollectorNumber": "BSS06-001",
+     "Rarity": "X",
+     "Language": "en",
+     "Variant": "Parallel",
+     "ReleasedAt": null,
+     "Metadata": null,
+     "SourceImageIDs": [
+      "BSS06-001_p4:front"
+     ],
+     "PrintingID": "printing_e5e52e9bd70517ca823374ec2b148a4c4e0f1d95a7d6341c5b16c72ca9671554"
+    }
+   ]
+  }
+ ]
+}

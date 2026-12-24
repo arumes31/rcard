@@ -1,13 +1,13 @@
 {
-  "name": "pokget-css",
+  "name": "rcard-css",
   "version": "1.0.0",
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i static/css/input.css -o static/css/tailwind.css --minify",
     "prebuild:static": "npm run build:css",
     "build:static": "node scripts/build-static.mjs",
-    "check:static": "node --check dist/static/js/theme.js && node --check dist/static/js/i18n.js && node --check dist/static/js/vault.js && node --check dist/static/js/dialogs.js && node --check dist/static/js/scanner.js && node --check dist/static/js/measure.js && node --check dist/static/js/sw.js && node -e \"const fs=require('node:fs');fs.accessSync('dist/static/offline.html');if(fs.existsSync('dist/static/sw.js'))process.exit(1)\"",
-    "test:static": "node --test --test-concurrency=2 scripts/i18n.test.cjs scripts/translation-coverage.test.mjs scripts/theme.test.cjs scripts/build-static.test.mjs scripts/scanner.test.cjs scripts/scanner-deadlines.test.cjs scripts/measure.test.cjs scripts/pwa-template.test.cjs scripts/security-config.test.cjs scripts/mobile-ui.test.cjs scripts/auth-ui.test.cjs scripts/auth-art.test.cjs scripts/coderabbit-review.test.mjs",
+    "check:static": "node -e \"const fs=require('node:fs'),cp=require('node:child_process'),p=require('node:path');const dir='dist/static/js';for(const f of fs.readdirSync(dir)){if(f.endsWith('.js')&&!f.endsWith('.min.js'))cp.execFileSync(process.execPath,['--check',p.join(dir,f)],{stdio:'inherit'})}fs.accessSync('dist/static/offline.html');if(fs.existsSync('dist/static/sw.js'))process.exit(1)\"",
+    "test:static": "node --test --test-concurrency=2 scripts/i18n.test.cjs scripts/translation-coverage.test.mjs scripts/theme.test.cjs scripts/build-static.test.mjs scripts/scanner.test.cjs scripts/scanner-deadlines.test.cjs scripts/measure.test.cjs scripts/pwa-template.test.cjs scripts/security-config.test.cjs scripts/mobile-ui.test.cjs scripts/auth-ui.test.cjs scripts/auth-art.test.cjs scripts/coderabbit-review.test.mjs scripts/vault.test.cjs",
     "test:translations": "node --test scripts/i18n.test.cjs scripts/translation-coverage.test.mjs"
   },
   "overrides": {
@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
-    "acorn": "^8.19.0",
+    "acorn": "^8.19.2",
     "parse5": "^8.1.1",
     "terser": "5.51.4"
   }

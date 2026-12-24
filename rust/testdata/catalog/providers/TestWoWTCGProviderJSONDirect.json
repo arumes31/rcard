@@ -1,0 +1,99 @@
+{
+ "Source": "wowtcg",
+ "Game": "world_of_warcraft",
+ "Result": {
+  "Cursor": "",
+  "ETag": "",
+  "LastModified": "",
+  "UpstreamVersion": "",
+  "CompleteSnapshot": true,
+  "NotModified": false,
+  "Count": 1
+ },
+ "Records": [
+  {
+   "SourceCardID": "1",
+   "Name": "Nature Resistance Totem",
+   "SetCode": "WBR",
+   "SetName": "Worldbreaker",
+   "CollectorNumber": "99",
+   "Language": "en",
+   "Variant": "Normal",
+   "Rarity": "Uncommon",
+   "ReleasedAt": null,
+   "SourceUpdatedAt": null,
+   "Images": [
+    {
+     "SourceImageID": "1:front",
+     "Kind": "front",
+     "URL": "http://127.0.0.1:38183/cards.json/images/cards/medium/nature_resistance_totem.jpg"
+    }
+   ],
+   "Metadata": {
+    "cardid": "1",
+    "name": "Nature Resistance Totem",
+    "type": "Ability Ally",
+    "subtype": "",
+    "subtype2": "",
+    "faction": "Neutral",
+    "image": "nature_resistance_totem",
+    "setname": "Worldbreaker",
+    "setcode": "WBR",
+    "rarity": "u",
+    "no": "99",
+    "artist": "",
+    "cost": null,
+    "health": null,
+    "atk": null,
+    "rules": "",
+    "flavour": "",
+    "reprinted": null,
+    "reprintedid": null,
+    "classIcons": null,
+    "popularity": null,
+    "price": null
+   },
+   "CardID": "card_dc4c78d8390f95d963cfdb117b3422fe7fe4443881da1cfc9f298a23eb6405ce",
+   "Printings": [
+    {
+     "SourcePrintingID": "1",
+     "SetCode": "WBR",
+     "SetName": "Worldbreaker",
+     "CollectorNumber": "99",
+     "Rarity": "Uncommon",
+     "Language": "en",
+     "Variant": "Normal",
+     "ReleasedAt": null,
+     "Metadata": {
+      "cardid": "1",
+      "name": "Nature Resistance Totem",
+      "type": "Ability Ally",
+      "subtype": "",
+      "subtype2": "",
+      "faction": "Neutral",
+      "image": "nature_resistance_totem",
+      "setname": "Worldbreaker",
+      "setcode": "WBR",
+      "rarity": "u",
+      "no": "99",
+      "artist": "",
+      "cost": null,
+      "health": null,
+      "atk": null,
+      "rules": "",
+      "flavour": "",
+      "reprinted": null,
+      "reprintedid": null,
+      "classIcons": null,
+      "popularity": null,
+      "price": null
+     },
+     "SourceImageIDs": [
+      "1:front"
+     ],
+     "PrintingID": "printing_451559f0cad6c5051283641f96461762554cf93f602de5501de6d55d94eca108"
+    }
+   ]
+  }
+ ]
+}
