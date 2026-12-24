@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
-    "acorn": "^8.19.0",
+    "acorn": "^8.19.2",
     "parse5": "^8.1.1",
     "terser": "5.51.4"
   }
