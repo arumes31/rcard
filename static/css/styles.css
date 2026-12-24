@@ -80,7 +80,6 @@
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.8), 0 0 24px var(--tcg-accent-faint);
     scrollbar-width: thin;
 }
-.scanner-menu > .scanner-menu-grid,
 .scanner-menu > div + div,
 .scanner-menu > div + .grid { margin-top: .35rem; }
 @media (min-width: 768px) {
@@ -471,15 +470,6 @@
     .app-bottom-nav { display: none !important; }
 }
 
-.no-scrollbar::-webkit-scrollbar {
-    display: none;
-}
-
-.no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-}
-
 .sr-only {
     position: absolute !important;
     width: 1px !important;
@@ -784,7 +774,7 @@ body {
 }
 
 /* Modals, Overlays & Menus Glassmorphism */
-dialog, [role="dialog"].card, [role="menu"].card, .modal-card, [role="dialog"] .card {
+dialog, [role="dialog"].card, [role="menu"].card, [role="dialog"] .card {
     background: rgba(10, 10, 14, 0.96) !important;
     backdrop-filter: blur(20px) !important;
     -webkit-backdrop-filter: blur(20px) !important;
