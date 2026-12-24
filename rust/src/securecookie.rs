@@ -21,7 +21,7 @@
 //! gorilla/securecookie value framing shared by the session and CSRF cookies:
 //! base64url(date "|" base64url(payload) "|" HMAC-SHA256(hash_key, name|date|payload_b64)).
 use base64::{Engine, engine::general_purpose::URL_SAFE as B64};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 type HmacSha256 = Hmac<Sha256>;
