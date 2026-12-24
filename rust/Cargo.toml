@@ -44,7 +44,7 @@ aes = "0.8"
 ctr = "0.9"
 hmac = "0.12"
 sha2 = "0.10"
-base64 = "0.22"
+base64 = "0.23"
 rand = "0.9"
 subtle = "2"
 tower = { version = "0.5", features = ["util"] }
@@ -58,7 +58,7 @@ serde = { version = "1", features = ["derive"] }
 unicode-normalization = "0.1"
 unicode-general-category = "1"
 unicode-script = "0.5"
-scraper = "0.24"
+scraper = "0.29"
 chromiumoxide = { version = "0.9", default-features = false }
 flate2 = "1"
 hex = "0.4"
