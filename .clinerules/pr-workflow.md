@@ -3,7 +3,7 @@
 These rules mirror `AGENTS.md`; keep both in sync if the workflow changes.
 
 - Branch `test` → PR against `main`; restore `test` after the merge.
-- Merge only when CI is green (`Strix (advisory)` is informational).
+- Merge only when CI is green.
 - **Before merging, request a CodeRabbit review** while the hourly free quota is
   available (3 reviews/hour on the OSS plan):
   `node scripts/coderabbit-review.mjs --pr <number> --wait`

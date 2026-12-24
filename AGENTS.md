@@ -33,8 +33,8 @@ its recorded HTTP cases (`rust/app-cases`) stay as a regression replay
 1. Work on `test`, run the relevant suites locally, then push and open a PR
    against `main`. `test` is deleted on merge — restore it afterwards
    (`git push origin test`).
-2. Wait until CI is green (ignore `Strix (advisory)` and CodeRabbit for the
-   merge gate, but see the next point).
+2. Wait until CI is green (ignore CodeRabbit for the merge gate, but see the
+   next point).
 3. **CodeRabbit review**: this repository gets no automatic CodeRabbit reviews
    (the OSS plan needs >= 10 stars). Request one explicitly with
    `node scripts/coderabbit-review.mjs --pr <number> --wait` while the hourly
