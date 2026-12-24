@@ -44,7 +44,7 @@ aes = "0.8"
 ctr = "0.9"
 hmac = "0.12"
 sha2 = "0.10"
-base64 = "0.22"
+base64 = "0.23"
 rand = "0.9"
 subtle = "2"
 tower = { version = "0.5", features = ["util"] }
