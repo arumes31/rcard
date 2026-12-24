@@ -28,7 +28,7 @@
 #[allow(dead_code)]
 mod securecookie;
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 /// Same derivation as `csrf::derive_key` (the CSRF cookie key).

@@ -103,7 +103,7 @@ fn media_type(v: &str) -> Option<String> {
 
 /// crypto/rand.Text: 26 characters of the standard base32 alphabet.
 fn rand_text() -> String {
-    use rand::Rng as _;
+    use rand::RngExt as _;
     const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     let mut rng = rand::rng();
     (0..26).map(|_| ALPHABET[rng.random_range(0..32)] as char).collect()

@@ -25,7 +25,7 @@
 //! The gob payload is the map[interface{}]interface{} {"user_id": string, "session_version": int64}.
 use aes::Aes256;
 use ctr::cipher::{KeyIvInit, StreamCipher};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -65,11 +65,8 @@ impl Codec {
     /// None for forged, expired or undecodable cookies (treated as logged out).
     pub fn decode(&self, cookie: &str, now: i64) -> Option<Session> {
         let mut buf = crate::securecookie::decode(&self.hash_key, COOKIE_NAME, cookie, now, MAX_AGE_SECS)?;
-        if buf.len() < 16 {
-            return None;
-        }
-        let (iv, ct) = buf.split_at_mut(16);
-        Aes256Ctr::new(&self.enc_key.into(), (&*iv).into()).apply_keystream(ct);
+        let (iv, ct) = buf.split_first_chunk_mut::<16>()?;
+        Aes256Ctr::new(&self.enc_key.into(), &(*iv).into()).apply_keystream(ct);
         gob_decode(ct)
     }
 }
