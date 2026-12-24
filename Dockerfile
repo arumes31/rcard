@@ -41,6 +41,7 @@ RUN echo "apk refresh ${APK_REFRESH}" && apk add --no-cache \
     libcrypto3 \
     libssl3 \
     chromium \
+    'sqlite-libs>=3.54.1-r1' \
     nss \
     freetype \
     harfbuzz \
