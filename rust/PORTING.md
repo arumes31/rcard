@@ -1,16 +1,18 @@
 # Rust port ledger
 
-The Go app stays the reference until every gate below passes. Update this file in
-every port PR: it is the only durable record of what is done.
+The port is finished: production runs the Rust build and the Go app has been removed
+from the repository. This file records how the switch was verified. The Go source paths
+below are historical (they exist in git history before the removal PR).
 
-## Deploy gate (all required before the Rust image replaces Go in production)
+## Deploy gate (passed before the Rust image replaced Go in production)
 
 1. Every route and package below is `done` with its parity check green.
 2. `rust-anything app replay` passes 100% against cases recorded from the Go app
    (clean `origin/main` build, synthetic data, throwaway Postgres).
-3. The chromedp UI suite (`cmd/ui_scan_test`) passes against the Rust server.
-4. `go run ./cmd/pricegaps -fail-under-usd 80 -fail-under-eur 80` passes on a DB the
-   Rust workers filled.
+3. The chromedp UI suite (`cmd/ui_scan_test`) passes against the Rust server (now
+   ported to `rust/src/browser_tests`).
+4. `pricegaps -fail-under-usd 80 -fail-under-eur 80` passes on a DB the Rust workers
+   filled.
 5. Image fingerprints: distance histogram of Rust vs stored hashes on a sample of
    catalog images, and identical `scan_matrix` outcomes.
 6. Logs keep the slog text shape (`level=ERROR`, `status=5xx`) so the AGENTS.md deploy
@@ -52,11 +54,15 @@ every port PR: it is the only durable record of what is done.
 | catalog + sources | internal/catalog, internal/catalog/source | done | Go golden parser I/O per provider |
 | scan pipeline, claude detector | internal/service, internal/claudedetect | done | hash histogram, scan_matrix |
 | cmd/catalog, cmd/pricegaps | cmd/* | done | CLI output |
+| cmd/ui_scan_test, cmd/scan_matrix (operator tools) | cmd/* | done | flag and result tests |
+| chromedp UI tests | cmd/ui_scan_test/*_test.go | done | `rust/src/browser_tests`, real Chromium |
+| live catalog provider check | internal/catalog/source/providers_live_test.go | done | `default_providers_live` (ignored) |
 
 ## Tools
 
 - `rust-anything` 6.3.0 (crates.io, repo erkamyaman/rust-anything), run in Docker:
-  `analyze` ranked 19 units; `app record/capture/replay` is the HTTP parity harness.
+  `analyze` ranked 19 units; `app replay` replays the cases recorded from the Go app
+  (the recording path left with the Go code).
 - Tests: `docker run --rm -v <repo>:/src -w /src/rust rust:1-alpine cargo test`.
 
 ## Status (2026-12-19)
@@ -66,3 +72,13 @@ write-flow smoke identical to Go (`rust/harness/smoke.sh`), catalog rows identic
 `cmd/catalog` for a live sync, pHash vs Go on 68 real images (PNG 0 bits, JPEG ≤ 2, lossy
 WebP ≤ 4 on rotations), the TCGplayer scraper's live price equal to Go's, and the container
 smoke gate. Cardmarket returns 403 to datacenter IPs for both Go and Rust.
+
+## Go removal
+
+The Go app (`cmd/`, `internal/`, `go.mod`, `go.sum`, `.golangci.yml`) was deleted once
+its tests had Rust counterparts: the chromedp suite became `rust/src/browser_tests`
+(ignored tests, run in CI with Chromium), the live provider check became
+`default_providers_live`, and `ui_scan`/`scan_matrix` became Rust bins. The parity
+harness keeps only the replay; `rust/app-cases` and the goldens in `rust/testdata`
+stay as the regression suite. CI swapped the Go test, race, golangci-lint, gosec and
+govulncheck jobs for `cargo clippy` and `cargo audit`.

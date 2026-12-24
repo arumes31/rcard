@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Catalog source adapters (Go: internal/catalog/source).
 //!
 //! Upstream JSON is read through `J` (a serde_json::Value view) instead of typed serde
@@ -36,6 +56,8 @@ pub mod weiss;
 pub mod wowtcg;
 pub mod ygoprodeck;
 
+#[cfg(test)]
+mod live_tests;
 #[cfg(test)]
 pub mod testutil;
 
@@ -135,13 +157,14 @@ fn meta_of(resp: &reqwest::Response) -> ResponseMeta {
 
 /// Reads at most `limit` bytes of the body (Go: io.LimitReader).
 pub async fn read_limited(ctx: &Ctx, resp: &mut reqwest::Response, limit: i64) -> Result<std::result::Result<Vec<u8>, String>> {
+    let cap = limit.max(0) as usize;
     let mut out = Vec::new();
     loop {
         match ctx.run(resp.chunk()).await? {
             Ok(Some(chunk)) => {
-                let room = (limit as usize).saturating_sub(out.len());
+                let room = cap.saturating_sub(out.len());
                 out.extend_from_slice(&chunk[..chunk.len().min(room)]);
-                if out.len() >= limit as usize {
+                if out.len() >= cap {
                     return Ok(Ok(out));
                 }
             }
@@ -155,9 +178,6 @@ pub async fn read_limited(ctx: &Ctx, resp: &mut reqwest::Response, limit: i64) -
 pub async fn get_json(ctx: &Ctx, options: &HttpOptions, url: &str, fetch: &FetchRequest) -> Result<(Value, ResponseMeta)> {
     let (body, meta) = get_body(ctx, options, options.request(url, fetch), url, "GET").await?;
     let Some(body) = body else { return Ok((Value::Null, meta)) };
-    if body.len() as i64 > options.max_body_bytes() {
-        return Err(Error::new(format!("catalog source: response from {url} exceeds {} bytes", options.max_body_bytes())));
-    }
     let value = decode_json(&body).map_err(|e| Error::new(format!("catalog source: decode {url}: {e}")))?;
     Ok((value, meta))
 }
@@ -185,9 +205,13 @@ pub async fn get_body(ctx: &Ctx, options: &HttpOptions, req: reqwest::RequestBui
             kinds: if status == reqwest::StatusCode::NOT_FOUND { vec![Kind::NotFound] } else { vec![] },
         });
     }
-    let body = read_limited(ctx, &mut resp, options.max_body_bytes() + 1)
+    let max = options.max_body_bytes();
+    let body = read_limited(ctx, &mut resp, max.saturating_add(1))
         .await?
         .map_err(|e| Error::new(format!("catalog source: decode {url}: {e}")))?;
+    if body.len() as i64 > max {
+        return Err(Error::new(format!("catalog source: response from {url} exceeds {max} bytes")));
+    }
     Ok((Some(body), meta))
 }
 
@@ -337,11 +361,6 @@ pub fn resolve_url(base: &str, reference: &str) -> String {
     }
 }
 
-/// Go's %q for messages.
-pub fn quote(s: &str) -> String {
-    q(s)
-}
-
 /// A read-only view of decoded JSON with encoding/json's zero-value semantics.
 #[derive(Clone, Copy)]
 pub struct J<'a>(pub &'a Value);
@@ -355,7 +374,12 @@ impl<'a> J<'a> {
             return J(v);
         }
         // encoding/json accepts a case-insensitive key match.
-        map.iter().find(|(k, _)| k.eq_ignore_ascii_case(key) || k.to_lowercase() == key.to_lowercase()).map_or(J(&NULL), |(_, v)| J(v))
+        if key.is_ascii() {
+            map.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map_or(J(&NULL), |(_, v)| J(v))
+        } else {
+            let lower = key.to_lowercase();
+            map.iter().find(|(k, _)| k.to_lowercase() == lower).map_or(J(&NULL), |(_, v)| J(v))
+        }
     }
     /// A string field; non-strings read as "" (Go would fail the decode on a type mismatch).
     pub fn s(self, key: &str) -> String {
@@ -376,12 +400,6 @@ impl<'a> J<'a> {
             _ => 0,
         }
     }
-    pub fn f(self, key: &str) -> f64 {
-        match self.get(key).0 {
-            Value::Number(n) => n.as_f64().unwrap_or(0.0),
-            _ => 0.0,
-        }
-    }
     pub fn b(self, key: &str) -> bool {
         matches!(self.get(key).0, Value::Bool(true))
     }
@@ -391,14 +409,6 @@ impl<'a> J<'a> {
     pub fn items(self) -> Vec<J<'a>> {
         match self.0 {
             Value::Array(a) => a.iter().map(J).collect(),
-            _ => Vec::new(),
-        }
-    }
-    /// Object entries in document order would need preserve_order; Go maps iterate
-    /// randomly and callers sort, so sorted keys are fine.
-    pub fn entries(self) -> Vec<(&'a String, J<'a>)> {
-        match self.0 {
-            Value::Object(m) => m.iter().map(|(k, v)| (k, J(v))).collect(),
             _ => Vec::new(),
         }
     }

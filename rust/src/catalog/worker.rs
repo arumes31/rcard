@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: internal/worker/catalog.go, catalog_images.go and cmd/rcard/fingerprint_progress.go.
 use super::sync::{RUN_LEASE_TTL, Syncer, panic_message};
 use super::*;
@@ -78,14 +98,25 @@ impl SourceWorker {
         SourceWorker { provider, repo, batch_size, interval, on_changed }
     }
 
-    pub async fn run(&self, ctx: &Ctx, jitter: Duration) {
+    pub async fn run(&self, ctx: &Ctx, jitter: Duration, sem: Arc<tokio::sync::Semaphore>) {
         if !jitter.is_zero() && ctx.sleep(jitter).await.is_err() {
             return;
         }
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + self.interval, self.interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
+            let permit = tokio::select! {
+                _ = ctx.done() => {
+                    log::log(log::Level::Debug, "Source worker stopping", &[("source", &self.provider.id()), ("game", self.provider.game().as_str())]);
+                    return;
+                }
+                res = sem.acquire() => match res {
+                    Ok(p) => p,
+                    Err(_) => return,
+                }
+            };
             let busy = self.execute_sync(ctx).await;
+            drop(permit);
             let wait = async {
                 if busy {
                     // The holder renews or loses its lease within RunLeaseTTL.
@@ -197,12 +228,13 @@ impl CatalogWorker {
         if self.workers.is_empty() {
             return;
         }
+        let sem = Arc::new(tokio::sync::Semaphore::new(4));
         let mut tasks = Vec::new();
         for (i, worker) in self.workers.iter().enumerate() {
-            let (worker, ctx) = (worker.clone(), ctx.clone());
+            let (worker, ctx, sem) = (worker.clone(), ctx.clone(), sem.clone());
             // Stagger initial starts to avoid a thundering herd.
-            let jitter = Duration::from_millis(i as u64 * 50);
-            tasks.push(tokio::spawn(async move { worker.run(&ctx, jitter).await }));
+            let jitter = Duration::from_millis(i as u64 * 500);
+            tasks.push(tokio::spawn(async move { worker.run(&ctx, jitter, sem).await }));
         }
         ctx.done().await;
         log::info("Catalog worker stopping", &[]);
@@ -579,8 +611,10 @@ mod tests {
     async fn stops_retrying_at_attempt_limit_and_honors_cancel() {
         let q = Arc::new(Queue { jobs: vec![ImageJob { id: 3, attempts: 4, ..Default::default() }], ..Default::default() });
         worker(q.clone(), 4).run_once(&Ctx::background()).await;
-        let f = q.failures.lock().unwrap();
-        assert_eq!((f.len(), f[0].kind, f[0].retry_at.is_none()), (1, ImageFailureKind::Permanent, true));
+        {
+            let f = q.failures.lock().unwrap();
+            assert_eq!((f.len(), f[0].kind, f[0].retry_at.is_none()), (1, ImageFailureKind::Permanent, true));
+        }
 
         let q = Arc::new(Queue { jobs: vec![ImageJob { id: 1, ..Default::default() }], ..Default::default() });
         let ctx = Ctx::background().with_cancel();

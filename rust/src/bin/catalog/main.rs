@@ -1,5 +1,28 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: cmd/catalog — `catalog <sync|status|verify|images> [flags]`, same flags, JSON on stdout.
+// Tuple-heavy signatures mirror Go multi-value returns; named aliases would hide that.
+#![allow(clippy::type_complexity)]
 #[path = "../../catalog/mod.rs"]
+#[allow(dead_code)] // shared with bin/rcard
 mod catalog;
 #[path = "../../config.rs"]
 #[allow(dead_code)]
@@ -36,6 +59,9 @@ use std::time::Duration;
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(e) = run(&args).await {
+        if e.msg == "flag: help requested" {
+            return;
+        }
         log::error("Catalog command failed", &[("error", &e.msg)]);
         std::process::exit(1);
     }
@@ -45,19 +71,94 @@ fn usage_error() -> Error {
     Error::new("usage: catalog <sync|status|verify|images> [flags]")
 }
 
-async fn run(args: &[String]) -> Result<()> {
+fn sync_flags() -> FlagSet {
+    let mut f = FlagSet::new("catalog sync");
+    f.add("game", FlagValue::Str("all".into()), "pokemon, magic, one_piece, lorcana, weiss_schwarz, yugioh, or all");
+    f.add("mode", FlagValue::Str("incremental".into()), "full or incremental");
+    f.add("lang", FlagValue::Str(source::DEFAULT_LANGUAGES.into()), "comma-separated catalog languages where supported");
+    f.add("batch-size", FlagValue::Int(500), "database upsert batch size");
+    f.add("timeout", FlagValue::Dur(Duration::from_secs(6 * 3600)), "per-source sync timeout");
+    f.add("request-delay", FlagValue::Dur(Duration::from_millis(100)), "delay between paginated upstream requests");
+    f.add("weiss-max-pages", FlagValue::Int(0), "limit Weiss pages for diagnostics; 0 means complete catalog");
+    f.add("concurrency", FlagValue::Int(4), "number of concurrent sync workers across card games");
+    f
+}
+
+fn images_flags() -> FlagSet {
+    let mut f = FlagSet::new("catalog images");
+    f.add("store", FlagValue::Str("data/catalog-images".into()), "content-addressed image directory");
+    f.add("card-id", FlagValue::Str(String::new()), "only process image references for this canonical card ID");
+    f.add("batch-size", FlagValue::Int(8), "images leased per cycle");
+    f.add("cycles", FlagValue::Int(1), "maximum processing cycles");
+    f.add("until-idle", FlagValue::Bool(false), "continue until no eligible image jobs remain");
+    f
+}
+
+enum Command {
+    Sync(FlagSet, SyncMode),
+    Status,
+    Verify,
+    Images(FlagSet),
+}
+
+fn parse_command(args: &[String]) -> Result<Command> {
     if args.is_empty() {
         return Err(usage_error());
     }
+    match args[0].as_str() {
+        "-h" | "--help" | "help" => {
+            let _ = writeln!(std::io::stderr(), "usage: catalog <sync|status|verify|images> [flags]");
+            Err(Error::new("flag: help requested"))
+        }
+        "sync" => {
+            let mut f = sync_flags();
+            f.parse(&args[1..])?;
+            let mode_name = f.s("mode");
+            let Some(mode) = SyncMode::parse(&mode_name) else {
+                return Err(Error::new(format!("catalog: invalid sync mode {}", catalog::q(&mode_name))));
+            };
+            Ok(Command::Sync(f, mode))
+        }
+        "status" | "verify" => {
+            let name = if args[0] == "status" { "catalog status" } else { "catalog verify" };
+            let mut f = FlagSet::new(name);
+            f.parse(&args[1..])?;
+            if args.len() > 1 {
+                return Err(Error::new(format!("unexpected arguments for {name}")));
+            }
+            Ok(if args[0] == "status" { Command::Status } else { Command::Verify })
+        }
+        "images" => {
+            let mut f = images_flags();
+            f.parse(&args[1..])?;
+            if f.i("cycles") <= 0 {
+                return Err(Error::new("catalog: image cycles must be positive"));
+            }
+            Ok(Command::Images(f))
+        }
+        _ => Err(usage_error()),
+    }
+}
+
+async fn run(args: &[String]) -> Result<()> {
+    let cmd = parse_command(args)?;
     let pool = connect().await?;
     let migrations = std::path::absolute("migrations").map_err(|e| Error::new(format!("catalog: resolve migrations: {e}")))?;
     migrate::apply(&pool, &migrations.to_string_lossy()).await.map_err(Error::new)?;
-    match args[0].as_str() {
-        "sync" => run_sync(&pool, &args[1..]).await,
-        "status" => run_status(&pool).await,
-        "verify" => run_verify(&pool).await,
-        "images" => run_images(&pool, &args[1..]).await,
-        _ => Err(usage_error()),
+    let root_ctx = Ctx::background().with_cancel();
+    if matches!(cmd, Command::Sync(..) | Command::Images(..)) {
+        let cancel_ctx = root_ctx.clone();
+        tokio::spawn(async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                cancel_ctx.cancel(Some(Error::bare(Kind::Canceled)));
+            }
+        });
+    }
+    match cmd {
+        Command::Sync(f, mode) => run_sync(&root_ctx, &pool, f, mode).await,
+        Command::Status => run_status(&pool).await,
+        Command::Verify => run_verify(&pool).await,
+        Command::Images(f) => run_images(&root_ctx, &pool, f).await,
     }
 }
 
@@ -197,12 +298,11 @@ impl FlagSet {
                 Some((n, v)) => (n, Some(v.to_string())),
                 None => (name, None),
             };
-            if name == "help" || name == "h" {
-                if !self.flags.iter().any(|f| f.name == name) {
+            if (name == "help" || name == "h")
+                && !self.flags.iter().any(|f| f.name == name) {
                     self.usage();
                     return Err(Error::new("flag: help requested"));
                 }
-            }
             let Some(index) = self.flags.iter().position(|f| f.name == name) else {
                 return Err(self.fail(format!("flag provided but not defined: -{name}")));
             };
@@ -414,9 +514,8 @@ fn providers_for(game: &str, language: &str, delay: Duration, max_weiss_pages: i
     Err(Error::new(format!("catalog: unsupported game {}", catalog::q(game))))
 }
 
-async fn sync_one(repository: &PostgresRepository, provider: &dyn Provider, mode: SyncMode, batch: usize, timeout: Duration) -> Result<GoJson> {
-    let bg = Ctx::background();
-    let state = repository.source_state(&bg, &provider.id()).await?;
+async fn sync_one(bg: &Ctx, repository: &PostgresRepository, provider: &dyn Provider, mode: SyncMode, batch: usize, timeout: Duration) -> Result<GoJson> {
+    let state = repository.source_state(bg, &provider.id()).await?;
     let ctx = bg.with_timeout(timeout);
     let syncer = Syncer::new(repository, batch);
     let out = syncer.sync(&ctx, provider, mode, state.fetch_request(mode)).await;
@@ -427,21 +526,7 @@ async fn sync_one(repository: &PostgresRepository, provider: &dyn Provider, mode
     }
 }
 
-async fn run_sync(pool: &PgPool, args: &[String]) -> Result<()> {
-    let mut f = FlagSet::new("catalog sync");
-    f.add("game", FlagValue::Str("all".into()), "pokemon, magic, one_piece, lorcana, weiss_schwarz, yugioh, or all");
-    f.add("mode", FlagValue::Str("incremental".into()), "full or incremental");
-    f.add("lang", FlagValue::Str(source::DEFAULT_LANGUAGES.into()), "comma-separated catalog languages where supported");
-    f.add("batch-size", FlagValue::Int(500), "database upsert batch size");
-    f.add("timeout", FlagValue::Dur(Duration::from_secs(6 * 3600)), "per-source sync timeout");
-    f.add("request-delay", FlagValue::Dur(Duration::from_millis(100)), "delay between paginated upstream requests");
-    f.add("weiss-max-pages", FlagValue::Int(0), "limit Weiss pages for diagnostics; 0 means complete catalog");
-    f.add("concurrency", FlagValue::Int(4), "number of concurrent sync workers across card games");
-    f.parse(args)?;
-    let mode_name = f.s("mode");
-    let Some(mode) = SyncMode::parse(&mode_name) else {
-        return Err(Error::new(format!("catalog: invalid sync mode {}", catalog::q(&mode_name))));
-    };
+async fn run_sync(ctx: &Ctx, pool: &PgPool, f: FlagSet, mode: SyncMode) -> Result<()> {
     let repository = PostgresRepository::new(pool.clone());
     let providers = providers_for(&f.s("game"), &f.s("lang"), f.d("request-delay"), f.i("weiss-max-pages"))?;
     let batch = f.i("batch-size").max(0) as usize;
@@ -450,7 +535,8 @@ async fn run_sync(pool: &PgPool, args: &[String]) -> Result<()> {
 
     if concurrency <= 1 || providers.len() <= 1 {
         for p in &providers {
-            let report = sync_one(&repository, p.as_ref(), mode, batch, timeout).await?;
+            ctx.check()?;
+            let report = sync_one(ctx, &repository, p.as_ref(), mode, batch, timeout).await?;
             encode(&report)?;
         }
         return Ok(());
@@ -459,9 +545,9 @@ async fn run_sync(pool: &PgPool, args: &[String]) -> Result<()> {
     let mut running = FuturesUnordered::new();
     let mut queue = providers.iter();
     loop {
-        while running.len() < concurrency as usize {
+        while running.len() < concurrency as usize && ctx.err().is_none() {
             let Some(p) = queue.next() else { break };
-            running.push(sync_one(&repository, p.as_ref(), mode, batch, timeout));
+            running.push(sync_one(ctx, &repository, p.as_ref(), mode, batch, timeout));
         }
         let Some(out) = running.next().await else { break };
         match out.and_then(|report| encode(&report)) {
@@ -473,13 +559,16 @@ async fn run_sync(pool: &PgPool, args: &[String]) -> Result<()> {
             }
         }
     }
+    if first_err.is_none() {
+        ctx.check()?;
+    }
     first_err.map_or(Ok(()), Err)
 }
 
 /// A timestamptz as Go's time.Time MarshalJSON (RFC3339Nano).
 fn time_json(t: Option<chrono::DateTime<chrono::Utc>>) -> GoJson {
     match t {
-        Some(t) => s(&catalog::lease::go_time(&t)),
+        Some(t) => s(&catalog::go_time(&t)),
         None => GoJson::Null,
     }
 }
@@ -525,15 +614,35 @@ async fn run_status(pool: &PgPool) -> Result<()> {
 async fn run_verify(pool: &PgPool) -> Result<()> {
     let rows = sqlx::query(
         "SELECT source.id, source.game,
-		       COUNT(card.id) FILTER (WHERE card.catalog_active),
-		       COUNT(image.id) FILTER (WHERE card.catalog_active),
-		       COUNT(image.id) FILTER (WHERE card.catalog_active AND image.status = 'ready'),
-		       COUNT(fingerprint.image_id) FILTER (WHERE card.catalog_active)
+		       COALESCE(c.active_cards, 0),
+		       COALESCE(i.image_references, 0),
+		       COALESCE(i.ready_images, 0),
+		       COALESCE(f.fingerprints, 0)
 		FROM catalog_sources AS source
-		LEFT JOIN cards AS card ON card.source_id = source.id
-		LEFT JOIN card_images AS image ON image.card_id = card.id
-		LEFT JOIN card_fingerprints AS fingerprint ON fingerprint.image_id = image.id
-		GROUP BY source.id, source.game
+		LEFT JOIN (
+		    SELECT source_id, COUNT(*) AS active_cards
+		    FROM cards
+		    WHERE catalog_active
+		    GROUP BY source_id
+		) AS c ON c.source_id = source.id
+		LEFT JOIN (
+		    SELECT card.source_id,
+		           COUNT(image.id) AS image_references,
+		           COUNT(image.id) FILTER (WHERE image.status = 'ready') AS ready_images
+		    FROM cards AS card
+		    JOIN card_images AS image ON image.card_id = card.id
+		    WHERE card.catalog_active
+		    GROUP BY card.source_id
+		) AS i ON i.source_id = source.id
+		LEFT JOIN (
+		    SELECT card.source_id,
+		           COUNT(fingerprint.image_id) AS fingerprints
+		    FROM cards AS card
+		    JOIN card_images AS image ON image.card_id = card.id
+		    JOIN card_fingerprints AS fingerprint ON fingerprint.image_id = image.id
+		    WHERE card.catalog_active
+		    GROUP BY card.source_id
+		) AS f ON f.source_id = source.id
 		ORDER BY source.game, source.id",
     )
     .fetch_all(pool)
@@ -573,18 +682,8 @@ impl ImageQueue for TargetedQueue {
     }
 }
 
-async fn run_images(pool: &PgPool, args: &[String]) -> Result<()> {
-    let mut f = FlagSet::new("catalog images");
-    f.add("store", FlagValue::Str("data/catalog-images".into()), "content-addressed image directory");
-    f.add("card-id", FlagValue::Str(String::new()), "only process image references for this canonical card ID");
-    f.add("batch-size", FlagValue::Int(8), "images leased per cycle");
-    f.add("cycles", FlagValue::Int(1), "maximum processing cycles");
-    f.add("until-idle", FlagValue::Bool(false), "continue until no eligible image jobs remain");
-    f.parse(args)?;
+async fn run_images(ctx: &Ctx, pool: &PgPool, f: FlagSet) -> Result<()> {
     let cycles = f.i("cycles");
-    if cycles <= 0 {
-        return Err(Error::new("catalog: image cycles must be positive"));
-    }
     let store = f.s("store");
     let card_id = f.s("card-id").trim().to_string();
     let until_idle = f.b("until-idle");
@@ -592,10 +691,10 @@ async fn run_images(pool: &PgPool, args: &[String]) -> Result<()> {
     let processor: Arc<dyn CatalogImageProcessor> = Arc::new(processor);
     let queue = Arc::new(TargetedQueue { repo: PostgresRepository::new(pool.clone()), card_id: card_id.clone() });
     let worker = CatalogImageWorker::new(queue, processor, CatalogImageWorkerConfig { owner: format!("catalog-cli:{}", std::process::id()), batch_size: f.i("batch-size"), ..Default::default() })?;
-    let ctx = Ctx::background();
     let (mut processed_total, mut completed) = (0i64, 0i64);
     while completed < cycles || until_idle {
-        let (processed, err) = worker.run_once(&ctx).await;
+        ctx.check()?;
+        let (processed, err) = worker.run_once(ctx).await;
         processed_total += processed;
         completed += 1;
         if let Some(e) = err {

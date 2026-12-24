@@ -1,6 +1,26 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Index (the app shell).
-use super::{query_get, render};
-use crate::{app::App, auth, gotmpl::V, web::http_error};
+use super::{query_get, render, user_id};
+use crate::{app::App, gotmpl::V, web::http_error};
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -26,9 +46,8 @@ pub fn requested_page(parts: &axum::http::request::Parts) -> i64 {
 
 pub async fn index(State(app): State<App>, req: Request) -> Response {
     let (parts, _) = req.into_parts();
-    let uid = match auth::read_session(&app, &parts.headers) {
-        Ok(Some(s)) if !s.user_id.is_empty() => s.user_id,
-        _ => return super::redirect(&parts.method, "/auth", StatusCode::SEE_OTHER),
+    let Some(uid) = user_id(&parts).filter(|u| !u.is_empty()) else {
+        return super::redirect(&parts.method, "/auth", StatusCode::SEE_OTHER);
     };
     let Some(db) = &app.db else { return http_error(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error") };
     let currency: Option<String> = match sqlx::query_scalar("SELECT currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_one(db).await {

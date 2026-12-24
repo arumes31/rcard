@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! cmd/pricegaps: market-price coverage per game, language and rarity, an
 //! optional TCGCSV reachability probe and an unattended coverage gate.
 //!
@@ -95,8 +115,20 @@ fn parse_flags(args: &[String]) -> Flags {
             "min" => f.min = int(&value),
             "table" => f.table = value,
             "sources" => f.sources = boolean(&value),
-            "fail-under-usd" => f.fail_usd = float(&value),
-            "fail-under-eur" => f.fail_eur = float(&value),
+            "fail-under-usd" => {
+                let v = float(&value);
+                if !v.is_finite() || v < 0.0 {
+                    bad(&value);
+                }
+                f.fail_usd = v;
+            }
+            "fail-under-eur" => {
+                let v = float(&value);
+                if !v.is_finite() || v < 0.0 {
+                    bad(&value);
+                }
+                f.fail_eur = v;
+            }
             "unmatched" => f.unmatched = boolean(&value),
             "unmatched-limit" => f.unmatched_limit = int(&value),
             _ => usage_exit(&format!("flag provided but not defined: -{name}")),
@@ -130,7 +162,7 @@ async fn connect() -> Result<PgPool, String> {
     };
     let port: u16 = port.parse().map_err(|_| format!("error opening database: invalid port {port:?}"))?;
     let opts = PgConnectOptions::new().host(&host).port(port).username(&user).password(&env("DB_PASSWORD")).database(&name).ssl_mode(mode).application_name("rcard");
-    let pool = PgPoolOptions::new().max_connections(40).acquire_timeout(Duration::from_secs(5)).connect_with(opts).await.map_err(|e| format!("error connecting to database: {e}"))?;
+    let pool = PgPoolOptions::new().max_connections(2).acquire_timeout(Duration::from_secs(5)).connect_with(opts).await.map_err(|e| format!("error connecting to database: {e}"))?;
     slog_info("Successfully connected to PostgreSQL", "");
     Ok(pool)
 }
@@ -140,15 +172,29 @@ async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let f = parse_flags(&args);
     let mut exit_err: Option<String> = None;
-    if matches!(f.table.as_str(), "all" | "game" | "language" | "rarity") {
-        if let Err(e) = report_coverage(&f.table, f.min).await {
-            exit_err = Some(e);
+    let need_db = matches!(f.table.as_str(), "all" | "game" | "language" | "rarity") || f.fail_usd > 0.0 || f.fail_eur > 0.0;
+    let db = if need_db {
+        match connect().await {
+            Ok(pool) => Some(pool),
+            Err(e) => {
+                exit_err = Some(format!("connect: {e}"));
+                None
+            }
         }
-        if exit_err.is_none()
-            && f.unmatched
-            && let Err(e) = report_unmatched_sets(f.unmatched_limit).await
-        {
-            exit_err = Some(e);
+    } else {
+        None
+    };
+    if matches!(f.table.as_str(), "all" | "game" | "language" | "rarity") {
+        if let Some(db) = db.as_ref() {
+            if let Err(e) = report_coverage(db, &f.table, f.min).await {
+                exit_err = Some(e);
+            }
+            if exit_err.is_none()
+                && f.unmatched
+                && let Err(e) = report_unmatched_sets(db, f.unmatched_limit).await
+            {
+                exit_err = Some(e);
+            }
         }
     } else {
         exit_err = Some(format!("unknown -table {:?} (want all, game, language or rarity)", f.table));
@@ -161,7 +207,8 @@ async fn main() {
     }
     if exit_err.is_none()
         && (f.fail_usd > 0.0 || f.fail_eur > 0.0)
-        && let Err(e) = check_coverage_gate(f.fail_usd, f.fail_eur).await
+        && let Some(db) = db.as_ref()
+        && let Err(e) = check_coverage_gate(db, f.fail_usd, f.fail_eur).await
     {
         eprintln!("pricegaps: {e}");
         exit(2);
@@ -188,15 +235,14 @@ fn gate(cards: i64, usd: i64, eur: i64, min_usd: f64, min_eur: f64) -> (String, 
     (line, res)
 }
 
-async fn check_coverage_gate(min_usd: f64, min_eur: f64) -> Result<(), String> {
-    let db = connect().await.map_err(|e| format!("connect: {e}"))?;
+async fn check_coverage_gate(db: &PgPool, min_usd: f64, min_eur: f64) -> Result<(), String> {
     let (cards, usd, eur): (i64, i64, i64) = sqlx::query_as(
         "SELECT count(*),
 	       count(*) FILTER (WHERE price_usd > 0),
 	       count(*) FILTER (WHERE price_eur > 0)
 	FROM cards WHERE superseded_by_card_id IS NULL",
     )
-    .fetch_one(&db)
+    .fetch_one(db)
     .await
     .map_err(|e| format!("coverage gate: {e}"))?;
     if cards == 0 {
@@ -214,7 +260,7 @@ const COVERAGE: &[(&str, &str)] = &[
 		               count(*) FILTER (WHERE price_usd > 0),
 		               count(*) FILTER (WHERE price_eur > 0),
 		               count(*) FILTER (WHERE price_eur_estimated),
-		               count(*) FILTER (WHERE COALESCE(price_usd, 0) = 0 AND COALESCE(price_eur, 0) = 0)
+		               count(*) FILTER (WHERE COALESCE(price_usd, 0) <= 0 AND COALESCE(price_eur, 0) <= 0)
 		        FROM cards WHERE superseded_by_card_id IS NULL
 		        GROUP BY 1 HAVING count(*) >= $1 ORDER BY 2 DESC",
     ),
@@ -225,7 +271,7 @@ const COVERAGE: &[(&str, &str)] = &[
 		               count(*) FILTER (WHERE price_usd > 0),
 		               count(*) FILTER (WHERE price_eur > 0),
 		               count(*) FILTER (WHERE price_eur_estimated),
-		               count(*) FILTER (WHERE COALESCE(price_usd, 0) = 0 AND COALESCE(price_eur, 0) = 0)
+		               count(*) FILTER (WHERE COALESCE(price_usd, 0) <= 0 AND COALESCE(price_eur, 0) <= 0)
 		        FROM cards WHERE superseded_by_card_id IS NULL
 		        GROUP BY 1 HAVING count(*) >= $1 ORDER BY 2 DESC",
     ),
@@ -236,19 +282,18 @@ const COVERAGE: &[(&str, &str)] = &[
 		               count(*) FILTER (WHERE price_usd > 0),
 		               count(*) FILTER (WHERE price_eur > 0),
 		               count(*) FILTER (WHERE price_eur_estimated),
-		               count(*) FILTER (WHERE COALESCE(price_usd, 0) = 0 AND COALESCE(price_eur, 0) = 0)
+		               count(*) FILTER (WHERE COALESCE(price_usd, 0) <= 0 AND COALESCE(price_eur, 0) <= 0)
 		        FROM cards WHERE superseded_by_card_id IS NULL
 		        GROUP BY 1 HAVING count(*) >= $1 ORDER BY 1",
     ),
 ];
 
-async fn report_coverage(table: &str, min: i64) -> Result<(), String> {
-    let db = connect().await.map_err(|e| format!("connect: {e}"))?;
+async fn report_coverage(db: &PgPool, table: &str, min: i64) -> Result<(), String> {
     for (name, query) in COVERAGE {
         if table != "all" && table != *name {
             continue;
         }
-        let rows: Vec<(String, i64, i64, i64, i64, i64)> = sqlx::query_as(query).bind(min).fetch_all(&db).await.map_err(|e| format!("{name} coverage: {e}"))?;
+        let rows: Vec<(String, i64, i64, i64, i64, i64)> = sqlx::query_as(query).bind(min).fetch_all(db).await.map_err(|e| format!("{name} coverage: {e}"))?;
         print!("{}", coverage_table(name, &rows));
     }
     Ok(())
@@ -271,8 +316,7 @@ fn coverage_table(name: &str, rows: &[(String, i64, i64, i64, i64, i64)]) -> Str
     out
 }
 
-async fn report_unmatched_sets(limit: i64) -> Result<(), String> {
-    let db = connect().await.map_err(|e| format!("connect: {e}"))?;
+async fn report_unmatched_sets(db: &PgPool, limit: i64) -> Result<(), String> {
     let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
         "
 		SELECT COALESCE(NULLIF(game, ''), '(none)'),
@@ -287,7 +331,7 @@ async fn report_unmatched_sets(limit: i64) -> Result<(), String> {
 		LIMIT $1",
     )
     .bind(limit)
-    .fetch_all(&db)
+    .fetch_all(db)
     .await
     .map_err(|e| format!("unmatched sets: {e}"))?;
     println!("\ncatalog sets without any price (candidates for a set alias)");
@@ -335,12 +379,19 @@ async fn count_groups(client: &reqwest::Client, category: i64) -> Result<usize, 
         #[serde(default)]
         results: Option<Vec<serde_json::Value>>,
     }
+    const MAX_GROUPS_BYTES: usize = 16 << 20;
     let url = format!("https://tcgcsv.com/tcgplayer/{category}/groups");
-    let res = client.get(&url).header("User-Agent", "rcard-pricegaps/1.0 (+https://github.com/arumes31/rcard)").send().await.map_err(|e| e.to_string())?;
+    let mut res = client.get(&url).header("User-Agent", "rcard-pricegaps/1.0 (+https://github.com/arumes31/rcard)").send().await.map_err(|e| e.to_string())?;
     if res.status().as_u16() != 200 {
         return Err(format!("HTTP {}", res.status().as_u16()));
     }
-    let body = res.bytes().await.map_err(|e| e.to_string())?;
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        if body.len().saturating_add(chunk.len()) > MAX_GROUPS_BYTES {
+            return Err(format!("response exceeds {MAX_GROUPS_BYTES} bytes"));
+        }
+        body.extend_from_slice(&chunk);
+    }
     let p: Option<Payload> = serde_json::Deserializer::from_slice(&body).into_iter().next().ok_or("EOF")?.map_err(|e| e.to_string())?;
     Ok(p.and_then(|p| p.results).map_or(0, |r| r.len()))
 }

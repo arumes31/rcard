@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/handlers synthetic_card.go: uncataloged cards collectors add by hand.
 use super::validation::text_too_long;
 use crate::models::Card;
@@ -34,11 +54,7 @@ pub fn canonical_id(kind: &str, parts: &[&str]) -> Option<String> {
         h.update((p.len() as u64).to_be_bytes());
         h.update(p.as_bytes());
     }
-    Some(format!("{kind}_{}", hex(&h.finalize())))
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    Some(format!("{kind}_{}", hex::encode(h.finalize())))
 }
 
 fn or<'a>(v: &'a str, d: &'a str) -> &'a str {
@@ -56,7 +72,7 @@ pub fn generate_synthetic_card_id(c: &Card) -> String {
     let (num, lang, name) = (lower(&c.collector_number), lower(&c.language), lower(&c.name));
     let (game, set, num, lang) = (or(&game, "pokemon"), or(&set, "unknown"), or(&num, "0"), or(&lang, "en"));
     canonical_id("card", &["claude", game, set, num, lang, &name])
-        .unwrap_or_else(|| format!("card_{}", hex(&Sha256::digest(format!("{game}:{set}:{num}:{lang}:{name}")))))
+        .unwrap_or_else(|| format!("card_{}", hex::encode(Sha256::digest(format!("{game}:{set}:{num}:{lang}:{name}")))))
 }
 
 /// persistSyntheticCard: inserts the card so the collector can add it to a collection.

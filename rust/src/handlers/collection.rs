@@ -1,12 +1,33 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Read-only collection pages: Dashboard, Binders, BinderDetail, Trade, Centering,
 //! PortfolioCard, PortfolioPhoto, ExportPortfolioCSV, EditorMetadata
 //! (handlers.go, collection_views.go, editor_metadata.go, portfolio_photo.go).
-use super::{currency_symbol, pages::path_escape, query_get, render, user_id};
+use super::{currency_symbol, pages::path_escape, query_get, render, sharing::query_escape, user_id, validation::is_missing_row};
 use crate::{
     app::App,
     gotmpl::{V, dec_fixed},
     log,
     models::{Card, PortfolioItem},
+    prices::categories::has_market_price_source,
     service::photos,
     web::http_error,
 };
@@ -19,7 +40,7 @@ use rust_decimal::Decimal;
 use sqlx::{PgPool, Row, postgres::PgRow};
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::RwLock,
+    sync::{Arc, RwLock},
 };
 
 pub const PAGE_SIZE: i64 = 24;
@@ -32,42 +53,10 @@ fn ise(msg: &str) -> Response {
     http_error(StatusCode::INTERNAL_SERVER_ERROR, msg)
 }
 
-/// isMissingRow: no row, or an id that is not a valid uuid (22P02).
-fn missing_row(e: &sqlx::Error) -> bool {
-    match e {
-        sqlx::Error::RowNotFound => true,
-        sqlx::Error::Database(d) => d.code().as_deref() == Some("22P02"),
-        _ => false,
-    }
-}
-
-/// A numeric column the way Go scans it into float64 (strconv.ParseFloat of the text).
-fn num(d: Option<Decimal>) -> Option<f64> {
-    d.and_then(|d| d.to_string().parse().ok())
-}
-
-/// requestedCollectionPage.
-pub fn requested_page(raw: &str) -> i64 {
-    raw.parse::<i64>().ok().filter(|p| *p >= 1).unwrap_or(1)
-}
-
 /// boundedCollectionPage.
 pub fn bounded_page(raw: &str, total: i64) -> i64 {
     let last = if total > 0 { (total - 1) / PAGE_SIZE + 1 } else { 1 };
     requested_page(raw).min(last)
-}
-
-/// url.QueryEscape.
-pub fn query_escape(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.bytes() {
-        match b {
-            b' ' => out.push('+'),
-            b if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) => out.push(b as char),
-            b => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -150,15 +139,14 @@ pub fn csv_line(out: &mut String, fields: &[String]) {
     out.push('\n');
 }
 
-/// service.HasMarketPriceSource: Scryfall, YGOPRODeck and the TCGCSV categories.
-pub fn has_market_price_source(game: &str) -> bool {
-    const GAMES: &[&str] = &[
-        "magic", "yugioh", "pokemon", "vanguard", "force_of_will", "weiss_schwarz", "fftcg", "universus", "dragon_ball_super",
-        "world_of_warcraft", "flesh_and_blood", "digimon", "grand_archive", "wixoss", "one_piece", "lorcana", "battlespirits_saga",
-        "shadowverse_evolve", "sorcery", "alpha_clash", "star_wars_unlimited", "dbs_fusion_world", "union_arena", "gundam",
-        "hololive", "godzilla", "riftbound", "cookie_run",
-    ];
-    GAMES.contains(&game.trim().to_lowercase().as_str())
+/// A numeric column the way Go scans it into float64 (strconv.ParseFloat of the text).
+fn num(d: Option<Decimal>) -> Option<f64> {
+    d.and_then(|d| d.to_string().parse().ok())
+}
+
+/// requestedCollectionPage.
+pub fn requested_page(raw: &str) -> i64 {
+    raw.parse::<i64>().ok().filter(|p| *p >= 1).unwrap_or(1)
 }
 
 /// Default condition multipliers (applyConditionMultiplier).
@@ -177,31 +165,35 @@ pub fn multiplier_json(raw: &str) -> (String, Option<String>) {
 
 /// Set totals (Handler.cardTotalsBySet): counted from the card cache snapshot and
 /// kept until the cache reloads (GENERATION changes), like Go resetting setTotals.
-static SET_TOTALS: RwLock<Option<(usize, HashMap<String, i64>)>> = RwLock::new(None);
+static SET_TOTALS: RwLock<Option<(usize, Arc<HashMap<String, i64>>)>> = RwLock::new(None);
 
-async fn card_totals_by_set(db: &PgPool) -> HashMap<String, i64> {
+async fn card_totals_by_set(db: &PgPool) -> Arc<HashMap<String, i64>> {
     // Read the generation first: a reload racing this call then forces a rebuild next time.
     let key = crate::scan::cards::GENERATION.load(std::sync::atomic::Ordering::SeqCst);
-    let cards = crate::scan::cards::snapshot(Some(db)).await;
+    let cached_totals = crate::scan::cards::set_totals_snapshot(Some(db)).await;
+    if !cached_totals.is_empty() {
+        return cached_totals;
+    }
     if let Some((k, t)) = SET_TOTALS.read().unwrap().as_ref()
         && *k == key
     {
-        return t.clone();
+        return Arc::clone(t);
     }
-    let mut totals: HashMap<String, i64> = HashMap::new();
-    for c in cards.iter().filter(|c| !c.set.is_empty()) {
-        *totals.entry(c.set.clone()).or_default() += 1;
+    let arc = Arc::new(query_card_totals(db).await);
+    if !arc.is_empty() {
+        *SET_TOTALS.write().unwrap() = Some((key, Arc::clone(&arc)));
     }
-    if totals.is_empty() {
-        totals = query_card_totals(db).await;
-    }
-    *SET_TOTALS.write().unwrap() = Some((key, totals.clone()));
-    totals
+    arc
 }
 
-/// queryCardTotals: used when the cache is empty.
+/// queryCardTotals: used when the cache is empty (same active/non-synthetic filter as scan::cards).
 async fn query_card_totals(db: &PgPool) -> HashMap<String, i64> {
-    match sqlx::query_as::<_, (Option<String>, i64)>("SELECT set_name, COUNT(*) FROM cards GROUP BY set_name").fetch_all(db).await {
+    match sqlx::query_as::<_, (Option<String>, i64)>(
+        "SELECT set_name, COUNT(*) FROM cards WHERE superseded_by_card_id IS NULL AND COALESCE(catalog_active, TRUE) = TRUE AND source_id IS DISTINCT FROM 'claude' GROUP BY set_name",
+    )
+    .fetch_all(db)
+    .await
+    {
         Ok(rows) => rows.into_iter().filter_map(|(n, c)| n.filter(|n| !n.is_empty() && c > 0).map(|n| (n, c))).collect(),
         Err(e) => {
             log::warn("Failed to query card totals per set", &[("error", &e.to_string())]);
@@ -284,28 +276,26 @@ pub async fn dashboard(State(app): State<App>, req: Request) -> Response {
     let (parts, _) = req.into_parts();
     let Some(db) = &app.db else { return ise("Internal server error") };
     let Some(uid) = user_id(&parts) else { return unauthorized() };
-    let currency: Option<Option<String>> = sqlx::query_scalar("SELECT currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await.ok().flatten();
-    let currency = currency.flatten().filter(|c| !c.is_empty()).unwrap_or_else(|| "EUR".into());
-
     let set_completion = collection_set_completion(db, &uid).await;
 
     let row: Option<(String, String)> =
-        sqlx::query_as("SELECT condition_multipliers::text, currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_one(db).await.ok();
+        sqlx::query_as("SELECT COALESCE(condition_multipliers::text, ''), COALESCE(currency, 'EUR') FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await.ok().flatten();
     let (mult_str, mut user_currency) = row.unwrap_or_default();
     let (mult_json, warn) = multiplier_json(&mult_str);
     if let Some(e) = warn {
         log::warn("Failed to parse condition multipliers, using defaults", &[("error", &e)]);
     }
     if user_currency.is_empty() {
-        user_currency = currency.clone();
+        user_currency = "EUR".into();
     }
+    let currency = user_currency.clone();
     let summary: Result<(i64, i64, Option<Decimal>), _> = sqlx::query_as(
         "
 		SELECT COUNT(*),
 		       COUNT(COALESCE(p.custom_price, CASE WHEN $3 = 'EUR' THEN c.price_eur ELSE c.price_usd END)),
 		       COALESCE(SUM(CASE WHEN p.custom_price IS NOT NULL THEN p.custom_price
 		         ELSE (CASE WHEN $3 = 'EUR' THEN c.price_eur ELSE c.price_usd END)
-		              * COALESCE(($2::jsonb ->> p.condition)::numeric, 1) END), 0)
+		              * COALESCE(($2::jsonb ->> CASE WHEN p.condition = 'Near Mint' THEN 'NM' ELSE p.condition END)::numeric, 1) END), 0)
 		FROM portfolio p JOIN cards c ON p.card_id = c.id
 		WHERE p.user_id = $1::uuid",
     )
@@ -402,6 +392,7 @@ pub async fn dashboard(State(app): State<App>, req: Request) -> Response {
         .set("PricedCardCount", priced)
         .set("Pagination", pagination.to_v())
         .set("Change24h", change_24h)
+        .set("Has24hChange", old > 0.0)
         .set("BinderCount", binder_count)
         // Go passes a nil slice when nothing is tracked; both render as empty.
         .set("SetCompletion", completion)
@@ -464,7 +455,7 @@ pub async fn binder_detail(State(app): State<App>, Path(binder_id): Path<String>
             .await;
     let binder = match binder {
         Ok(b) => b,
-        Err(e) if missing_row(&e) => return http_error(StatusCode::NOT_FOUND, "Binder not found"),
+        Err(e) if is_missing_row(&e) => return http_error(StatusCode::NOT_FOUND, "Binder not found"),
         Err(e) => {
             log::error("Failed to load binder", &[("error", &e.to_string())]);
             return ise("Internal error");
@@ -610,7 +601,7 @@ pub async fn portfolio_card(State(app): State<App>, Path(item_id): Path<String>,
     };
     let (item, photo, est, checked) = match row.and_then(|r| scan(&r)) {
         Ok(v) => v,
-        Err(e) if missing_row(&e) => return http_error(StatusCode::NOT_FOUND, "Card not found"),
+        Err(e) if is_missing_row(&e) => return http_error(StatusCode::NOT_FOUND, "Card not found"),
         Err(e) => {
             log::error("Portfolio card: query failed", &[("item_id", &item_id), ("error", &e.to_string())]);
             return ise("Internal server error");
@@ -643,7 +634,14 @@ pub async fn portfolio_photo(State(app): State<App>, Path(item_id): Path<String>
             .bind(&uid)
             .fetch_one(db)
             .await;
-    let Ok((relative, updated)) = row else { return not_found() };
+    let (relative, updated) = match row {
+        Ok(r) => r,
+        Err(e) if is_missing_row(&e) => return not_found(),
+        Err(e) => {
+            log::error("Portfolio photo: query failed", &[("item_id", &item_id), ("error", &e.to_string())]);
+            return ise("Internal server error");
+        }
+    };
     if relative.trim().is_empty() {
         return not_found();
     }
@@ -655,7 +653,7 @@ pub async fn portfolio_photo(State(app): State<App>, Path(item_id): Path<String>
         }
         etag_header = Some(etag);
     }
-    let data = match store.read(&relative) {
+    let data = match store.read_async(relative.clone()).await {
         Ok(d) => d,
         Err(e) => {
             log::warn("Portfolio photo: cannot read stored photo", &[("item_id", &item_id), ("error", &e)]);
@@ -684,8 +682,14 @@ pub async fn export_csv(State(app): State<App>, req: Request) -> Response {
     }
     let Some(uid) = user_id(&parts) else { return unauthorized() };
     let Some(db) = &app.db else { return ise("Internal server error") };
-    let currency: Option<Option<String>> = sqlx::query_scalar("SELECT currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await.ok().flatten();
-    let currency = currency.flatten().filter(|c| !c.is_empty()).unwrap_or_else(|| "USD".into());
+    let currency: Option<String> = match sqlx::query_scalar("SELECT currency FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await {
+        Ok(c) => c.flatten(),
+        Err(e) => {
+            log::error("Failed to load user currency for export", &[("error", &e.to_string())]);
+            return ise("Internal server error");
+        }
+    };
+    let currency = currency.filter(|c| !c.is_empty()).unwrap_or_else(|| "EUR".into());
     type Row = (String, String, String, String, String, String, String, String, Option<Decimal>, Option<Decimal>, Option<Decimal>, String, String, bool, chrono::DateTime<chrono::Utc>);
     let mut stream = sqlx::query_as::<_, Row>(
         "
@@ -704,12 +708,11 @@ pub async fn export_csv(State(app): State<App>, req: Request) -> Response {
     use futures_util::StreamExt;
     // Go sends the headers once the query succeeded; the first row result stands in for that.
     let first = stream.next().await;
-    if let Some(Err(e)) = &first {
-        if !matches!(e, sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_)) {
+    if let Some(Err(e)) = &first
+        && !matches!(e, sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_)) {
             log::error("Failed to query portfolio for export", &[("error", &e.to_string())]);
             return ise("Internal server error");
         }
-    }
     let mut body = String::new();
     let header_row = [
         "Card Name", "Game", "Set", "Set Code", "Collector Number", "Condition", "Grade", "Grading Company", "Custom Price", "Market Price", "Currency", "Notes", "Binder", "Public", "Added At",
@@ -721,7 +724,7 @@ pub async fn export_csv(State(app): State<App>, req: Request) -> Response {
             Ok(r) => r,
             Err(e) => {
                 log::error("Failed to scan portfolio export row", &[("error", &e.to_string())]);
-                break;
+                return ise("Internal server error");
             }
         };
         let custom = num(custom).map(|f| format!("{f:.2}")).unwrap_or_default();

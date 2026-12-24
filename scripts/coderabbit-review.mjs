@@ -63,7 +63,7 @@ export function shouldWait(action) {
 
 /** True when the newest CodeRabbit comment reports an exhausted review quota. */
 export function quotaExhausted(comments) {
-  const newest = [...(comments || [])].reverse().find((comment) => isCodeRabbit(comment?.author?.login));
+  const newest = (comments || []).findLast((comment) => isCodeRabbit(comment?.author?.login));
   if (!newest) return false;
   const body = String(newest.body || '').toLowerCase();
   return QUOTA_MARKERS.some((marker) => body.includes(marker));
@@ -122,6 +122,7 @@ export async function waitForReview({
         review,
       };
     }
+    if (pr?.rateLimited || quotaExhausted(pr?.comments)) return { status: 'quota-exhausted' };
     await sleep(intervalMs);
   }
   return { status: 'timeout' };
@@ -135,16 +136,26 @@ function readFlag(argv, name) {
   const index = argv.indexOf(name);
   if (index === -1) return undefined;
   const value = argv[index + 1];
-  return value && !value.startsWith('--') ? value : true;
+  if (!value || value.startsWith('--')) {
+    throw new Error(`${name} requires a value`);
+  }
+  return value;
 }
 
 async function main(argv) {
   const dryRun = argv.includes('--dry-run');
   const wait = argv.includes('--wait');
-  const timeoutFlag = readFlag(argv, '--timeout');
+  let timeoutFlag;
+  let prFlag;
+  try {
+    timeoutFlag = readFlag(argv, '--timeout');
+    prFlag = readFlag(argv, '--pr');
+  } catch (error) {
+    console.error(error.message);
+    return 2;
+  }
   const timeoutSeconds = typeof timeoutFlag === 'string' ? Number(timeoutFlag) : 600;
   const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : 600000;
-  const prFlag = readFlag(argv, '--pr');
   const viewArgs = ['pr', 'view'];
   if (typeof prFlag === 'string') viewArgs.push(prFlag);
   viewArgs.push('--json', 'number,state,isDraft,headRefOid,comments');
@@ -214,7 +225,7 @@ async function main(argv) {
     fetchPr: readPr,
   });
   console.log(`PR #${pr.number}: coderabbit=${result.status}`);
-  if (result.status === 'timeout') return 3;
+  if (result.status === 'timeout' || result.status === 'quota-exhausted') return 3;
   if (result.status === 'changes-requested' || result.status === 'head-changed') return 1;
   return 0;
 }

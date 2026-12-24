@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service/price_service.go: on-demand lookups with a short cache and
 //! one in-flight request per card.
 use super::{PriceClient, PriceError, normalize_game, valid_price};
@@ -11,6 +31,7 @@ use tokio::sync::watch;
 
 pub const DEFAULT_RESOLVE_TIMEOUT: Duration = Duration::from_secs(8);
 pub const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
+const MAX_CACHE_ENTRIES: usize = 4_096;
 
 /// PriceQuote.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -64,33 +85,51 @@ impl PriceService {
         if let Some(q) = self.cached(&key) {
             return Ok(q);
         }
-        let waiting = {
-            let mut calls = self.calls.lock().unwrap();
-            match calls.get(&key) {
-                Some(rx) => Err(rx.clone()),
-                None => {
-                    let (tx, rx) = watch::channel(None);
-                    calls.insert(key.clone(), rx);
-                    Ok(tx)
+        let mut tx = None;
+        for attempt in 0..2 {
+            let waiting = {
+                let mut calls = self.calls.lock().unwrap();
+                match calls.get(&key) {
+                    Some(rx) => Err(rx.clone()),
+                    None => {
+                        let (s, rx) = watch::channel(None);
+                        calls.insert(key.clone(), rx);
+                        Ok(s)
+                    }
                 }
+            };
+            match waiting {
+                Ok(s) => {
+                    tx = Some(s);
+                    break;
+                }
+                Err(mut rx) => match rx.wait_for(Option::is_some).await {
+                    Ok(v) => return v.clone().unwrap(),
+                    Err(_) if attempt == 0 => continue,
+                    Err(_) => return Err("context canceled".into()),
+                },
             }
-        };
-        let tx = match waiting {
-            Err(mut rx) => {
-                return match rx.wait_for(Option::is_some).await {
-                    Ok(v) => v.clone().unwrap(),
-                    Err(_) => Err("context canceled".into()),
-                };
-            }
-            Ok(tx) => tx,
-        };
+        }
+        let Some(tx) = tx else { return Err("context canceled".into()) };
         let mut guard = CallGuard { svc: self, key: key.clone(), tx: Some(tx) };
         let res = self.fetch(card).await;
         if let Ok(q) = &res
             && (q.usd > 0.0 || q.eur > 0.0)
             && !self.ttl.is_zero()
         {
-            self.cache.lock().unwrap().insert(key, (q.clone(), Instant::now() + self.ttl));
+            let now = Instant::now();
+            let mut cache = self.cache.lock().unwrap();
+            if cache.len() >= MAX_CACHE_ENTRIES {
+                cache.retain(|_, (_, exp)| now <= *exp);
+                while cache.len() >= MAX_CACHE_ENTRIES {
+                    if let Some(oldest) = cache.iter().min_by_key(|(_, (_, exp))| *exp).map(|(k, _)| k.clone()) {
+                        cache.remove(&oldest);
+                    } else {
+                        break;
+                    }
+                }
+            }
+            cache.insert(key, (q.clone(), now + self.ttl));
         }
         if let Some(tx) = guard.tx.take() {
             self.calls.lock().unwrap().remove(&guard.key);
@@ -216,5 +255,23 @@ mod tests {
         let q = PriceService::new(vec![("Pokemon", vec![p]), ("*", vec![o])]).resolve(&card()).await.unwrap();
         assert_eq!(q.eur, 9.0);
         assert_eq!(n.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn cache_evicts_oldest_when_at_capacity() {
+        let (c, _) = counting(5.0, 4.0, None);
+        let svc = PriceService::new(vec![("*", vec![c])]);
+        let now = Instant::now();
+        {
+            let mut cache = svc.cache.lock().unwrap();
+            for i in 0..MAX_CACHE_ENTRIES {
+                cache.insert(format!("k{i}"), (Quote { usd: 1.0, ..Default::default() }, now + Duration::from_secs(60 + i as u64)));
+            }
+        }
+        svc.resolve(&card()).await.unwrap();
+        let cache = svc.cache.lock().unwrap();
+        assert_eq!(cache.len(), MAX_CACHE_ENTRIES);
+        assert!(!cache.contains_key("k0"));
+        assert!(cache.contains_key("card-1"));
     }
 }

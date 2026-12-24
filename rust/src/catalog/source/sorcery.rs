@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/sorcery.go
 use super::tcgcsv::{F, pick};
 use super::*;
@@ -27,7 +47,7 @@ const FC_PRINTING: &[(&str, F)] = &[("id", F::I), ("setCode", F::S), ("artist", 
 const FC_CARD: &[(&str, F)] = &[("name", F::S), ("rarity", F::S), ("category", F::S), ("rulesText", F::S), ("printings", F::L(FC_PRINTING))];
 const REALM: &str = "Sorcery: Contested Realm";
 
-fn first_set<'a>(values: [String; 3]) -> String {
+fn first_set(values: [String; 3]) -> String {
     values.into_iter().find(|v| !v.is_empty()).unwrap_or_default()
 }
 
@@ -55,8 +75,9 @@ impl Provider for SorceryProvider {
             }
             let cards = J(&raw).items();
             // shortcut: Go's typed Unmarshal also rejects type mismatches here; the Value view only checks the shape.
-            let official = cards.first().is_some_and(|c| !c.get("engine").s("rarity").is_empty() || !c.arr("printings").is_empty())
-                && cards.first().is_some_and(|c| c.arr("printings").first().is_none_or(|p| p.get("id").0.is_string() || p.get("id").is_null()));
+            let official = cards.iter().any(|c| !c.get("engine").is_null())
+                || (cards.first().is_some_and(|c| !c.arr("printings").is_empty())
+                    && cards.first().is_some_and(|c| c.arr("printings").first().is_none_or(|p| p.get("id").0.is_string() || p.get("id").is_null())));
             if official {
                 for card in cards {
                     let name = card.s("name");

@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! cmd/rcard/server.go: the HTTP/1.1 server with Go's timeouts and graceful shutdown.
 //! ReadTimeout 15 s maps to hyper's header read timeout; WriteTimeout (WRITE_TIMEOUT s,
 //! <= 0 disables) bounds each response except POST /api/scan and /binders/auto-name,
@@ -50,11 +70,23 @@ pub async fn serve(listener: tokio::net::TcpListener, router: Router, write_time
     let mut builder = hyper::server::conn::http1::Builder::new();
     builder.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).keep_alive(true);
     tokio::pin!(stop);
+    let mut backoff = Duration::ZERO;
     loop {
         let (stream, addr) = tokio::select! {
             r = listener.accept() => match r {
-                Ok(c) => c,
-                Err(_) => continue, // Go's Serve retries temporary accept errors
+                Ok(c) => {
+                    backoff = Duration::ZERO;
+                    c
+                }
+                Err(e) => {
+                    // Exponential backoff (5ms..1s) prevents 100% CPU spin on EMFILE/ENFILE.
+                    backoff = if backoff.is_zero() { Duration::from_millis(5) } else { (backoff * 2).min(Duration::from_secs(1)) };
+                    crate::log::warn("Accept error, retrying", &[("error", &e.to_string())]);
+                    tokio::select! {
+                        _ = tokio::time::sleep(backoff) => continue,
+                        _ = &mut stop => break,
+                    }
+                }
             },
             _ = &mut stop => break,
         };

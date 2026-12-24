@@ -1,7 +1,27 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service/price_bulk.go: the free daily bulk exports (Scryfall,
 //! YGOPRODeck, TCGCSV). Go hands every row to an emit callback; here a source
 //! sends rows into a bounded channel, and a closed channel is the failed emit.
-use super::{PriceError, categories, decode_first, fetch_json, first_positive_price, first_variant_price, get, parse_optional_price, read_limited};
+use super::{DEFAULT_MAX_JSON_BYTES, PriceError, categories, decode_first, fetch_json, first_positive_price, first_variant_price, get, parse_optional_price, read_limited};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Deserialize;
 use std::{
@@ -9,7 +29,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
-use tokio::{io::AsyncBufReadExt, sync::mpsc};
+use tokio::{io::{AsyncBufReadExt, AsyncReadExt}, sync::mpsc};
 
 /// BulkPriceUpdate.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -124,7 +144,7 @@ struct ScryfallCard {
 async fn scryfall(base_url: &str, emit: &Emit) -> Result<(), PriceError> {
     let base = base_or(base_url, "https://api.scryfall.com");
     let timeout = Some(Duration::from_secs(30 * 60));
-    let manifest: Manifest = fetch_json::<Option<Manifest>>(&format!("{base}/bulk-data"), timeout).await.map_err(|e| e.wrap("scryfall bulk manifest"))?.unwrap_or_default();
+    let manifest: Manifest = fetch_json::<Option<Manifest>>(&format!("{base}/bulk-data"), timeout, DEFAULT_MAX_JSON_BYTES).await.map_err(|e| e.wrap("scryfall bulk manifest"))?.unwrap_or_default();
     let entries: Vec<ManifestEntry> = manifest.data.unwrap_or_default().into_iter().map(Option::unwrap_or_default).collect();
     let url = ["all_cards", "default_cards"].iter().find_map(|w| entries.iter().find(|e| e.kind.as_deref() == Some(*w) && !e.jsonl_download_uri.as_deref().unwrap_or("").is_empty()).map(|e| e.jsonl_download_uri.clone().unwrap_or_default()));
     let Some(url) = url else {
@@ -139,13 +159,14 @@ async fn scryfall(base_url: &str, emit: &Emit) -> Result<(), PriceError> {
     gz.multiple_members(true);
     let mut lines = tokio::io::BufReader::with_capacity(256 << 10, gz);
     let mut buf = Vec::new();
+    const MAX_LINE_BYTES: usize = 4 << 20;
     loop {
         buf.clear();
-        let n = lines.read_until(b'\n', &mut buf).await.map_err(|e| PriceError::other(format!("scryfall bulk read: {e}")))?;
+        let n = (&mut lines).take((MAX_LINE_BYTES as u64) + 1).read_until(b'\n', &mut buf).await.map_err(|e| PriceError::other(format!("scryfall bulk read: {e}")))?;
         if n == 0 {
             return Ok(());
         }
-        if buf.len() > 4 << 20 {
+        if buf.len() > MAX_LINE_BYTES {
             return Err(PriceError::other("scryfall bulk read: bufio.Scanner: token too long"));
         }
         let line = String::from_utf8_lossy(&buf);
@@ -192,8 +213,13 @@ async fn ygoprodeck(base_url: &str, emit: &Emit) -> Result<(), PriceError> {
     if res.status().as_u16() != 200 {
         return Err(PriceError::other(format!("ygoprodeck bulk: HTTP {}", res.status().as_u16())));
     }
-    let body = read_limited(res, 512 << 20).await.map_err(|e| e.wrap("ygoprodeck bulk decode"))?;
+    const MAX_YGO_BYTES: usize = 128 << 20;
+    let body = read_limited(res, MAX_YGO_BYTES + 1).await.map_err(|e| e.wrap("ygoprodeck bulk decode"))?;
+    if body.len() > MAX_YGO_BYTES {
+        return Err(PriceError::other(format!("ygoprodeck bulk: response exceeds {MAX_YGO_BYTES} bytes")));
+    }
     let payload: YgoPayload = decode_first::<Option<YgoPayload>>(&body).map_err(|e| PriceError::other(format!("ygoprodeck bulk decode: {e}")))?.unwrap_or_default();
+    drop(body);
     for card in payload.data.unwrap_or_default().into_iter().map(Option::unwrap_or_default) {
         let id = card.id.unwrap_or(0);
         let prices = card.card_prices.unwrap_or_default();
@@ -304,7 +330,8 @@ impl Tcgcsv {
             let d = Duration::from_secs((started.elapsed().as_millis() as u64 + 500) / 1000);
             crate::log::info("tcgcsv: category finished", &[("game", game), ("category", &category.to_string()), ("languages", &slog_list(languages)), ("duration", &crate::log::go_duration(d))]);
         };
-        let groups: Results<Group> = match fetch_json::<Option<Results<Group>>>(&format!("{base}/{category}/groups"), Some(Duration::from_secs(60))).await {
+        const MAX_GROUPS_BYTES: usize = 64 << 20;
+        let groups: Results<Group> = match fetch_json::<Option<Results<Group>>>(&format!("{base}/{category}/groups"), Some(Duration::from_secs(60)), MAX_GROUPS_BYTES).await {
             Ok(g) => g.unwrap_or_default(),
             Err(e) => {
                 finished();
@@ -318,8 +345,12 @@ impl Tcgcsv {
             .map(|g| {
                 let failed = &failed;
                 async move {
+                    if emit.is_closed() {
+                        return Some(emit_failed());
+                    }
                     let res = self.emit_group(base, category, game, languages, g.group_id.unwrap_or(0), g.abbreviation.unwrap_or_default(), g.name.unwrap_or_default(), emit).await;
                     if let Err(e) = &res
+                        && !emit.is_closed()
                         && failed.fetch_add(1, Ordering::SeqCst) < 3
                     {
                         crate::log::warn("tcgcsv: skipping group", &[("game", game), ("languages", &slog_list(languages)), ("group", &g.group_id.unwrap_or(0).to_string()), ("error", &e.msg)]);
@@ -340,6 +371,9 @@ impl Tcgcsv {
 
     #[allow(clippy::too_many_arguments)]
     async fn emit_group(&self, base: &str, category: i64, game: &str, languages: &[String], group_id: i64, abbreviation: String, set_name: String, emit: &Emit) -> Result<(), PriceError> {
+        if emit.is_closed() {
+            return Err(emit_failed());
+        }
         let url = format!("{base}/{category}/{group_id}");
         let products: Results<Product> = get_group_json(&format!("{url}/products")).await.map_err(|e| e.wrap(&format!("tcgcsv products {group_id}")))?;
         let prices: Results<Price> = get_group_json(&format!("{url}/prices")).await.map_err(|e| e.wrap(&format!("tcgcsv prices {group_id}")))?;
@@ -391,15 +425,19 @@ impl Tcgcsv {
     }
 }
 
-/// getGroupJSON: three attempts with 1 s, 2 s, 3 s pauses.
+/// getGroupJSON: up to three attempts with 1 s, 2 s pauses; 400/403/404 are terminal.
 async fn get_group_json<T: serde::de::DeserializeOwned + Default>(url: &str) -> Result<T, PriceError> {
+    const MAX_GROUP_BYTES: usize = 64 << 20;
     let mut last = None;
     for attempt in 0..3u64 {
-        match fetch_json::<Option<T>>(url, Some(Duration::from_secs(60))).await {
+        match fetch_json::<Option<T>>(url, Some(Duration::from_secs(60)), MAX_GROUP_BYTES).await {
             Ok(v) => return Ok(v.unwrap_or_default()),
+            Err(e) if matches!(e.status, Some(400 | 403 | 404)) => return Err(e),
             Err(e) => last = Some(e),
         }
-        tokio::time::sleep(Duration::from_secs(attempt + 1)).await;
+        if attempt < 2 {
+            tokio::time::sleep(Duration::from_secs(attempt + 1)).await;
+        }
     }
     Err(last.unwrap())
 }
@@ -561,5 +599,20 @@ mod tests {
         drop(rx); // the writer failed
         let err = tcgcsv(base, vec![("one_piece", 1)], vec![]).fetch_prices(&tx).await.unwrap_err();
         assert!(err.msg.contains("tcgcsv emit one_piece"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn get_group_json_stops_immediately_on_404() {
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h2 = hits.clone();
+        let base = serve(Router::new().route("/x", get(move || {
+            h2.fetch_add(1, Ordering::SeqCst);
+            async { (StatusCode::NOT_FOUND, "missing") }
+        })))
+        .await;
+        let err = get_group_json::<serde_json::Value>(&format!("{base}/x")).await.unwrap_err();
+        assert_eq!(err.status, Some(404));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 }

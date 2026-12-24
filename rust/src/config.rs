@@ -1,9 +1,29 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Environment configuration; same variables, defaults, parsing and error strings as
 //! internal/config (Go, cleanenv): a variable that is set but empty counts as set.
 use std::env;
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // fields are used as later milestones port their consumers
+#[allow(dead_code)] // parsed/validated on load; scan/photos read env directly
 pub struct Config {
     // App
     pub app_port: String,
@@ -105,15 +125,17 @@ pub fn go_int(s: &str) -> Result<i64, String> {
         return Err(syntax());
     }
     let mag = u128::from_str_radix(&clean, radix).map_err(|_| format!("strconv.ParseInt: parsing {s:?}: value out of range"))?;
-    let v = if neg { -(mag as i128) } else { mag as i128 };
-    i64::try_from(v).map_err(|_| format!("strconv.ParseInt: parsing {s:?}: value out of range"))
+    if mag > i64::MAX as u128 + u128::from(neg) {
+        return Err(format!("strconv.ParseInt: parsing {s:?}: value out of range"));
+    }
+    Ok(if neg { mag.wrapping_neg() as i64 } else { mag as i64 })
 }
 
 /// strconv.ParseFloat(s, 64) for the decimal forms operators write.
 pub fn go_float(s: &str) -> Result<f64, String> {
     let ok = !s.is_empty() && !s.contains(char::is_whitespace);
     match s.replace('_', "").parse::<f64>() {
-        Ok(v) if ok => Ok(v),
+        Ok(v) if ok && v.is_finite() => Ok(v),
         _ => Err(format!("strconv.ParseFloat: parsing {s:?}: invalid syntax")),
     }
 }
@@ -289,5 +311,10 @@ mod tests {
         assert!(go_bool("yes").is_err());
         assert_eq!(go_float("0.5"), Ok(0.5));
         assert!(go_float("").is_err());
+        assert!(go_float("NaN").is_err());
+        assert!(go_float("inf").is_err());
+        assert_eq!(go_int("-9223372036854775808"), Ok(i64::MIN));
+        assert!(go_int("-9223372036854775809").is_err());
+        assert!(go_int("340282366920938463463374607431768211456").is_err());
     }
 }

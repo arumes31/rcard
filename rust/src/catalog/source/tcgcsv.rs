@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/tcgcsv.go
 use super::*;
 use crate::catalog::{BoxFut, Game, ImageRecord, PrintingRecord, Provider, SyncMode, sync::Emit};
@@ -40,7 +60,6 @@ pub(crate) fn pick(v: J, fields: &[(&str, F)]) -> Value {
 pub struct TcgcsvProvider {
     pub http: HttpOptions,
     pub base_url: String,
-    pub image_base_url: String,
     pub category_id: i64,
     pub provider_id: String,
     pub game_type: Game,
@@ -50,18 +69,13 @@ pub struct TcgcsvProvider {
 
 impl TcgcsvProvider {
     pub fn new(http: HttpOptions, category_id: i64, provider_id: &str, game_type: Game, default_set: &str) -> TcgcsvProvider {
-        TcgcsvProvider { http, base_url: String::new(), image_base_url: String::new(), category_id, provider_id: provider_id.into(), game_type, default_set: default_set.into(), max_groups: 0 }
+        TcgcsvProvider { http, base_url: String::new(), category_id, provider_id: provider_id.into(), game_type, default_set: default_set.into(), max_groups: 0 }
     }
 }
 
+#[cfg(test)]
 pub fn new_cookie_run_provider(o: HttpOptions) -> TcgcsvProvider {
     TcgcsvProvider::new(o, 90, "cookierun_braverse", Game::CookieRun, "CookieRun")
-}
-pub fn new_force_of_will_provider(o: HttpOptions) -> TcgcsvProvider {
-    TcgcsvProvider::new(o, 17, "force_of_will", Game::ForceOfWill, "ForceOfWill")
-}
-pub fn new_wixoss_provider(o: HttpOptions) -> TcgcsvProvider {
-    TcgcsvProvider::new(o, 67, "wixoss", Game::WIXOSS, "WIXOSS")
 }
 
 pub fn tcgcsv_variant(game: Game, name: &str, number: &str) -> String {
@@ -191,6 +205,7 @@ impl Provider for TcgcsvProvider {
                         collector_number: num,
                         language: "en".into(),
                         rarity,
+                        variant: record.variant.clone(),
                         source_image_ids: image_ids(&record.images),
                         ..Default::default()
                     }];

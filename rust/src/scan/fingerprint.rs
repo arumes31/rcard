@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service/fingerprint.go: goimagehash.PerceptionHash, bit for bit.
 use super::goimg::{Img, Px, nfnt_bilinear, ycbcr_rgba};
 
@@ -140,12 +160,6 @@ fn median_fast64(mut seq: [f64; 64]) -> f64 {
 
 pub fn hamming_distance(a: u64, b: u64) -> i64 {
     (a ^ b).count_ones() as i64
-}
-
-/// HashDistance.
-#[allow(dead_code)] // used by the duplicate-photo checks once ported
-pub fn hash_distance(a: i64, b: i64) -> i64 {
-    hamming_distance(a as u64, b as u64)
 }
 
 /// FingerprintService with the SCAN_PHASH_* thresholds.

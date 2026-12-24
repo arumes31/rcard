@@ -117,8 +117,8 @@
                 </div>
                 {{ end }}
                 <div class="relative" x-data="{ open: false }">
-                    <button data-i18n-attrs="aria-label" type="button" @click="open = !open" @keydown.escape="open = false"
-                        :aria-expanded="open.toString()" aria-haspopup="menu" aria-label="Open account menu"
+                    <button data-i18n-attrs="aria-label title" type="button" @click="open = !open" @keydown.escape="open = false"
+                        :aria-expanded="open.toString()" aria-haspopup="menu" aria-label="Open account menu" title="Open account menu"
                     class="flex size-11 min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl border border-red-500/30 bg-red-950/40 text-red-400 transition-colors hover:bg-red-900/60 hover:text-red-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">
                         <span class="material-symbols-outlined">account_circle</span>
                     </button>
@@ -256,7 +256,7 @@
                 </button>
                 <button role="menuitem" x-show="deferredPrompt || (isIOS && !isPwaInstalled)" @click="moreOpen = false; showPwaPrompt = true"
                     class="btn-ghost w-full justify-start">
-                    <span class="material-symbols-outlined">install_mobile</span><span data-i18n>Install app</span>
+                    <span class="material-symbols-outlined">download</span><span data-i18n>Install app</span>
                 </button>
             </div>
         </div>
@@ -361,8 +361,8 @@
                     <p data-i18n class="text-sm text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">Install Rcard as an app
                         for the fastest collection experience.</p>
                 </div>
-                <button data-i18n-attrs="aria-label" @click="showPwaPrompt = false" class="btn-ghost min-h-11 px-2 -mr-2 -mt-1"
-                    aria-label="Dismiss install prompt">
+                <button data-i18n-attrs="aria-label title" @click="showPwaPrompt = false" class="btn-ghost min-h-11 px-2 -mr-2 -mt-1"
+                    aria-label="Dismiss install prompt" title="Dismiss install prompt">
                     <span class="material-symbols-outlined text-lg">close</span>
                 </button>
             </div>

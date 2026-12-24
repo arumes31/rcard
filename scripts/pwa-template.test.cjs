@@ -74,3 +74,24 @@ test('manifest shortcuts reference real assets and no fabricated screenshots', (
     assert.equal(fs.existsSync(path.join(projectRoot, assetPath.replace(/^\//, ''))), true, assetPath);
   }
 });
+
+test('every material-symbols-outlined icon used in templates exists in ui-icons.txt', () => {
+  const icons = new Set(
+    read('static/fonts/ui-icons.txt')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
+  const files = fs.readdirSync(path.join(projectRoot, 'templates'))
+    .filter((name) => name.endsWith('.html'))
+    .map((name) => `templates/${name}`);
+  files.push('static/offline.html');
+  const missing = [];
+  for (const file of files) {
+    const content = read(file);
+    for (const match of content.matchAll(/class="[^"]*\bmaterial-symbols-outlined\b[^"]*"[^>]*>([a-z0-9_]+)</g)) {
+      if (!icons.has(match[1])) missing.push(`${file}: ${match[1]}`);
+    }
+  }
+  assert.deepEqual(missing, [], missing.join('\n'));
+});

@@ -1,5 +1,30 @@
-//! internal/handlers/wantlist.go, plus the validation.go helpers it shares with errors.rs.
-use super::{parse, render, sharing::set_card_market_prices, user_id};
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+//! internal/handlers/wantlist.go.
+use super::{
+    parse, render,
+    sharing::set_card_market_prices,
+    user_id,
+    validation::{MAX_NOTES_RUNES, MAX_STORED_PRICE, is_missing_row, parse_finite_float, parse_optional_price, text_too_long},
+};
 use crate::{app::App, gotmpl::V, models::WantlistItem, web::http_error};
 use axum::{
     extract::{Request, State},
@@ -9,34 +34,6 @@ use axum::{
 use rust_decimal::Decimal;
 
 const FORM_LIMIT: usize = 1 << 20;
-/// PostgreSQL DECIMAL(12,2) can store at most ten integer digits.
-pub const MAX_STORED_PRICE: f64 = 9_999_999_999.99;
-pub const MAX_NOTES_RUNES: usize = 2000;
-pub const MAX_ERROR_TYPE_RUNES: usize = 64;
-pub const MAX_ERROR_DESCRIPTION_RUNES: usize = 2000;
-
-/// textTooLong: a message for the first (name, value, limit) over its rune limit.
-pub fn text_too_long(fields: &[(&str, &str, usize)]) -> Option<String> {
-    fields.iter().find(|(_, v, limit)| v.chars().count() > *limit).map(|(n, _, limit)| format!("{n} must be at most {limit} characters"))
-}
-
-/// parseFiniteFloat. shortcut: Go's hex float syntax ("0x1p3") is rejected here; no form sends it.
-pub fn parse_finite_float(raw: &str, min: f64, max: f64) -> Option<f64> {
-    raw.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= min && *v <= max)
-}
-
-/// parseOptionalPrice: "" is NULL.
-pub fn parse_optional_price(raw: &str) -> Result<Option<f64>, ()> {
-    if raw.is_empty() {
-        return Ok(None);
-    }
-    parse_finite_float(raw, 0.0, MAX_STORED_PRICE).map(Some).ok_or(())
-}
-
-/// isMissingRow: a malformed UUID (22P02) can never match, so it answers 404.
-pub fn is_missing_row(e: &sqlx::Error) -> bool {
-    matches!(e, sqlx::Error::RowNotFound) || e.as_database_error().and_then(|d| d.code()).as_deref() == Some("22P02")
-}
 
 /// shopspring Float64 of a NUMERIC: the nearest f64, like parsing its text.
 fn dec_f64(d: Decimal) -> f64 {
@@ -63,7 +60,8 @@ async fn render_wantlist(app: &App, parts: &Parts, trigger: Option<&'static str>
 		       c.price_usd, c.price_eur, COALESCE(c.image_url, '')
 		FROM wantlist w
 		JOIN cards c ON w.card_id = c.id
-		WHERE w.user_id = $1::uuid",
+		WHERE w.user_id = $1::uuid
+		ORDER BY w.created_at ASC, w.id ASC",
     )
     .bind(&uid)
     .fetch_all(db)
@@ -98,7 +96,10 @@ async fn render_wantlist(app: &App, parts: &Parts, trigger: Option<&'static str>
 }
 
 pub async fn add_to_wantlist(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let card_id = form.get("card_id");
     if card_id.is_empty() {
@@ -137,13 +138,16 @@ pub async fn add_to_wantlist(State(app): State<App>, req: Request) -> Response {
 }
 
 pub async fn update_wantlist_item(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts).filter(|u| !u.is_empty()) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let item_id = form.get("item_id");
     if item_id.is_empty() {
         return http_error(StatusCode::BAD_REQUEST, "item_id is required");
     }
-    let Some(target) = parse_finite_float(&form.get("target_price"), 0.0, MAX_STORED_PRICE) else { return http_error(StatusCode::BAD_REQUEST, "Invalid target price") };
+    let Ok(target) = parse_finite_float(&form.get("target_price"), 0.0, MAX_STORED_PRICE) else { return http_error(StatusCode::BAD_REQUEST, "Invalid target price") };
     let notes = form.get("notes");
     if let Some(msg) = text_too_long(&[("notes", &notes, MAX_NOTES_RUNES)]) {
         return http_error(StatusCode::BAD_REQUEST, &msg);
@@ -172,7 +176,10 @@ pub async fn update_wantlist_item(State(app): State<App>, req: Request) -> Respo
 }
 
 pub async fn delete_wantlist_item(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     if parts.method != Method::POST && parts.method != Method::DELETE {
         return http_error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed");
     }
@@ -199,18 +206,6 @@ pub async fn delete_wantlist_item(State(app): State<App>, req: Request) -> Respo
 mod tests {
     use super::*;
     use crate::handlers::settings::call;
-
-    #[test]
-    fn parse_finite_float_matches_go_table() {
-        for (v, ok) in [("12.34", true), ("-1", false), ("10000000000", false), ("NaN", false), ("+Inf", false), ("-Inf", false), ("", false), ("1e400", false)] {
-            assert_eq!(parse_finite_float(v, 0.0, MAX_STORED_PRICE).is_some(), ok, "{v}");
-        }
-        assert_eq!(parse_optional_price(""), Ok(None));
-        assert_eq!(parse_optional_price("2.5"), Ok(Some(2.5)));
-        assert!(parse_optional_price("x").is_err());
-        assert_eq!(text_too_long(&[("a", "ok", 2), ("notes", &"界".repeat(3), 2)]).as_deref(), Some("notes must be at most 2 characters"));
-        assert_eq!(text_too_long(&[("notes", &"界".repeat(2), 2)]), None);
-    }
 
     #[tokio::test]
     async fn validation_answers_before_the_database() {

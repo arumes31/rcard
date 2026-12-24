@@ -1,11 +1,32 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/weiss.go
 use super::onepiece_official::{attr, first_attr, first_result, first_text, resolve, sel, text_all};
 use super::*;
 use crate::catalog::{BoxFut, Game, ImageRecord, PrintingRecord, Provider, SyncMode, sync::Emit};
 use futures_util::StreamExt;
-use scraper::{ElementRef, Html};
+use scraper::{ElementRef, Html, Selector};
 use serde_json::json;
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 #[derive(Clone, Default)]
 pub struct WeissProvider {
@@ -36,7 +57,8 @@ struct WeissCard {
 }
 
 fn definition_value(item: ElementRef, label: &str) -> String {
-    for definition in item.select(&sel("dl")) {
+    static DL: LazyLock<Selector> = LazyLock::new(|| sel("dl"));
+    for definition in item.select(&DL) {
         if text_all(definition, "dt").trim().eq_ignore_ascii_case(label) {
             return text_all(definition, "dd").trim().to_string();
         }
@@ -45,10 +67,12 @@ fn definition_value(item: ElementRef, label: &str) -> String {
 }
 
 fn parse_page(html: &str) -> Vec<WeissCard> {
+    static LI: LazyLock<Selector> = LazyLock::new(|| sel("li"));
+    static LINK: LazyLock<Selector> = LazyLock::new(|| sel(r#"a[href*="cardno="]"#));
     let doc = Html::parse_document(html);
-    doc.select(&sel("li"))
+    doc.select(&LI)
         .map(|item| WeissCard {
-            href: item.select(&sel(r#"a[href*="cardno="]"#)).next().map(|a| attr(a, "href")),
+            href: item.select(&LINK).next().map(|a| attr(a, "href")),
             number_text: first_text(item, ".number"),
             name: first_text(item, ".ttl"),
             image_path: first_attr(item, "img", "src"),
@@ -77,9 +101,10 @@ async fn emit_page(html: &str, page_url: &str, seen: &mut HashSet<String>, emit:
             continue;
         }
         let code = set_code(&number);
+        let name = if card.name.is_empty() { number.clone() } else { card.name };
         let mut record = CardRecord {
             source_card_id: number.clone(),
-            name: card.name,
+            name,
             set_code: code.clone(),
             set_name: code.clone(),
             collector_number: number.clone(),
@@ -152,9 +177,7 @@ impl Provider for WeissProvider {
                     let base = base.clone();
                     async move {
                         ctx.check()?;
-                        if !self.http.request_delay.is_zero() {
-                            let _ = wait_request_delay(ctx, self.http.request_delay).await;
-                        }
+                        wait_request_delay(ctx, self.http.request_delay).await?;
                         let endpoint = format!("{base}/cardlist/cardsearch_ex?view=text&page={page}");
                         let (doc, _) = get_document(ctx, &self.http, &endpoint, &FetchRequest::default()).await?;
                         Ok::<_, Error>((doc.unwrap_or_default(), endpoint))

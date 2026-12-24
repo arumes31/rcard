@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! LLMService (llm.go, llm_provider.go): binder naming through an OpenAI-compatible
 //! primary provider with retries, then Ollama.
 #![allow(dead_code)]
@@ -244,7 +264,7 @@ impl LlmService {
     async fn query(&self, prompt: &str) -> Result<String, String> {
         if !self.primary_base_url.is_empty() {
             for attempt in 1..=PRIMARY_ATTEMPTS {
-                match self.query_primary(prompt).await {
+                match tokio::time::timeout(self.timeout, self.query_primary(prompt)).await.unwrap_or_else(|_| Err("llm: primary request timed out".into())) {
                     Ok(r) => {
                         crate::log::info("LLM: primary request succeeded", &[("provider", "openai-compatible"), ("model", &self.primary_model), ("attempt", &attempt.to_string())]);
                         return Ok(r);

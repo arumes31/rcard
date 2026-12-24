@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/hololive.go. Also holds the "max_page" listing loop that hololive,
 //! shadowverse and vanguard share in Go as three copies of the same code.
 use super::*;
@@ -6,6 +26,7 @@ use futures_util::StreamExt;
 use scraper::{ElementRef, Html, Selector};
 use serde_json::json;
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 #[derive(Clone, Default)]
 pub struct HololiveProvider {
@@ -81,26 +102,22 @@ impl PagedSite {
         if page_count <= 1 {
             return Ok(result);
         }
-        // Go fetches with 5 workers, then emits the pages in order.
-        let pages: Vec<(i64, String, Result<Option<String>>)> = futures_util::stream::iter(2..=page_count)
+        // Collect all pages with 5 workers before emitting in page order so failures do not publish partial later pages.
+        let pages: Vec<Result<(String, String)>> = futures_util::stream::iter(2..=page_count)
             .map(|page| async move {
+                ctx.check()?;
+                wait_request_delay(ctx, http.request_delay).await?;
                 let endpoint = format!("{}{page}", self.page_url);
-                if let Some(e) = ctx.err() {
-                    return (page, endpoint, Err(e));
-                }
-                if !http.request_delay.is_zero() {
-                    let _ = wait_request_delay(ctx, http.request_delay).await;
-                }
-                let doc = get_document(ctx, http, &endpoint, &FetchRequest::default()).await.map(|(b, _)| b);
-                (page, endpoint, doc)
+                let (doc, _) = get_document(ctx, http, &endpoint, &FetchRequest::default())
+                    .await
+                    .map_err(|e| e.wrap(format!("{} page {page}", self.label)))?;
+                Ok((endpoint, doc.unwrap_or_default()))
             })
             .buffered(5)
             .collect()
             .await;
-        for (page, endpoint, doc) in pages {
-            let doc = doc.map_err(|e| e.wrap(format!("{} page {page}", self.label)))?;
-            // A 304 without If-None-Match cannot happen; Go would parse a nil document.
-            let doc = doc.unwrap_or_default();
+        for res in pages {
+            let (endpoint, doc) = res?;
             for record in (self.parse)(&doc, &endpoint, &mut seen) {
                 emit_record(emit, record, &mut result).await?;
             }
@@ -194,13 +211,13 @@ pub(super) fn listing_record(number: &str, name: String, set_code: String, langu
 
 /// Name fallbacks shared by the listings: img title, img alt, then the number.
 pub(super) fn name_or_image(item: ElementRef, name: String, number: &str) -> String {
-    let img = sel("img");
+    static IMG: LazyLock<Selector> = LazyLock::new(|| sel("img"));
     let mut name = name;
     if name.is_empty() {
-        name = first_attr(item, &img, "title");
+        name = first_attr(item, &IMG, "title");
     }
     if name.is_empty() {
-        name = first_attr(item, &img, "alt");
+        name = first_attr(item, &IMG, "alt");
     }
     if name.is_empty() {
         name = number.into();
@@ -209,24 +226,29 @@ pub(super) fn name_or_image(item: ElementRef, name: String, number: &str) -> Str
 }
 
 fn parse_holo_page(html: &str, page_url: &str, seen: &mut HashSet<String>) -> Vec<CardRecord> {
+    static LI: LazyLock<Selector> = LazyLock::new(|| sel("li"));
+    static LINK: LazyLock<Selector> = LazyLock::new(|| sel(r#"a[href*="cardlist"]"#));
+    static NUMBER: LazyLock<Selector> = LazyLock::new(|| sel(".number"));
+    static NAME: LazyLock<Selector> = LazyLock::new(|| sel(".name"));
+    static TTL: LazyLock<Selector> = LazyLock::new(|| sel(".ttl"));
+    static IMG: LazyLock<Selector> = LazyLock::new(|| sel("img"));
     let doc = Html::parse_document(html);
-    let (li, link, number_sel, name_sel, ttl, img) = (sel("li"), sel(r#"a[href*="cardlist"]"#), sel(".number"), sel(".name"), sel(".ttl"), sel("img"));
     let mut out = Vec::new();
-    for item in doc.select(&li) {
-        let href = first_attr(item, &link, "href");
-        let mut number = first_text(item, &number_sel);
+    for item in doc.select(&LI) {
+        let href = first_attr(item, &LINK, "href");
+        let mut number = first_text(item, &NUMBER);
         if number.is_empty() && !href.is_empty() {
             number = href_query(page_url, &href, "id");
         }
         if number.is_empty() || !seen.insert(number.clone()) {
             continue;
         }
-        let mut name = first_text(item, &name_sel);
+        let mut name = first_text(item, &NAME);
         if name.is_empty() {
-            name = first_text(item, &ttl);
+            name = first_text(item, &TTL);
         }
         let name = name_or_image(item, name, &number);
-        let image_path = first_attr(item, &img, "src");
+        let image_path = first_attr(item, &IMG, "src");
         let mut rarity = holo_definition_value(item, "レアリティ");
         if rarity.is_empty() {
             rarity = "Normal".into();
@@ -241,10 +263,11 @@ fn parse_holo_page(html: &str, page_url: &str, seen: &mut HashSet<String>) -> Ve
 }
 
 fn holo_definition_value(item: ElementRef, label: &str) -> String {
-    let (dl, dt) = (sel("dl"), sel("dt"));
-    for definition in item.select(&dl) {
+    static DL: LazyLock<Selector> = LazyLock::new(|| sel("dl"));
+    static DT: LazyLock<Selector> = LazyLock::new(|| sel("dt"));
+    for definition in item.select(&DL) {
         let mut value = String::new();
-        for term in definition.select(&dt) {
+        for term in definition.select(&DT) {
             if term.text().collect::<String>().trim() == label {
                 // dt.NextFiltered("dd"): the next element sibling, if it is a dd.
                 value = term

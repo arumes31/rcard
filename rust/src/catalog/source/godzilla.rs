@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/godzilla.go
 use super::*;
 use crate::catalog::{BoxFut, Game, ImageRecord, PrintingRecord, Provider, sync::Emit};
@@ -48,8 +68,8 @@ impl Provider for GodzillaProvider {
                     wait_request_delay(ctx, self.http.request_delay).await?;
                 }
                 let endpoint = format!("{base}/manage/card-list-user/list?page={page}&per_page={PER_PAGE}");
-                // Go sends the conditional headers on every page.
-                let (resp, meta) = match get_json(ctx, &self.http, &endpoint, &request).await {
+                let page_req = if page == 1 { &request } else { &FetchRequest::default() };
+                let (resp, meta) = match get_json(ctx, &self.http, &endpoint, page_req).await {
                     Ok(v) => v,
                     Err(e) => {
                         if let Some(ce) = ctx.err() {
@@ -65,6 +85,9 @@ impl Provider for GodzillaProvider {
                     if meta.not_modified {
                         return Ok(result);
                     }
+                } else if meta.not_modified {
+                    result.complete_snapshot = false;
+                    break;
                 }
                 let resp = J(&resp);
                 let total = resp.i("total");
@@ -177,5 +200,22 @@ mod tests {
         let p = GodzillaProvider { http: test_http(), base_url: base, ..Default::default() };
         let (_, result) = fetch_records(&p).await;
         assert!(!result.complete_snapshot);
+    }
+
+    #[tokio::test]
+    async fn page_two_not_modified_marks_partial() {
+        let page1_items: Vec<String> = (1..=PER_PAGE).map(|i| format!(r#"{{"card_number":"ESC01-{i:03}","card_name":"Godzilla {i}"}}"#)).collect();
+        let page1 = format!(r#"{{"page":1,"per_page":{PER_PAGE},"total":{},"items":[{}]}}"#, PER_PAGE + 1, page1_items.join(","));
+        let base = serve(move |r| {
+            if r.query.contains("page=2") {
+                return Resp::status(304, "");
+            }
+            Resp::ok(page1.clone())
+        })
+        .await;
+        let p = GodzillaProvider { http: test_http(), base_url: base, ..Default::default() };
+        let (_, result) = fetch_records(&p).await;
+        assert!(!result.complete_snapshot);
+        assert!(!result.not_modified);
     }
 }

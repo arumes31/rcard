@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/worker/price_match.go and price_set_aliases.go: the normalizers both
 //! sides of the fallback price match run through. Key order is behaviour (first
 //! writer wins in the indexes), so every function returns a Vec in Go's order.
@@ -125,26 +145,39 @@ pub fn price_strip_set_prefix(number: &str, set: &str) -> String {
 /// canonicalPriceToken lower-cases, drops separators and leading zeros of digit runs.
 pub fn canonical_price_token(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
-    let mut run = String::new();
-    let flush = |run: &mut String, out: &mut String| {
-        if run.is_empty() {
-            return;
+    let mut in_digits = false;
+    let mut wrote_nonzero = false;
+    let flush = |in_digits: &mut bool, wrote_nonzero: &mut bool, out: &mut String| {
+        if *in_digits && !*wrote_nonzero {
+            out.push('0');
         }
-        let trimmed = run.trim_start_matches('0');
-        out.push_str(if trimmed.is_empty() { "0" } else { trimmed });
-        run.clear();
+        *in_digits = false;
+        *wrote_nonzero = false;
     };
-    for r in value.to_lowercase().chars() {
-        if r.is_ascii_digit() {
-            run.push(r);
+    for c in value.chars() {
+        if c.is_ascii_digit() {
+            in_digits = true;
+            if c != '0' || wrote_nonzero {
+                out.push(c);
+                wrote_nonzero = true;
+            }
             continue;
         }
-        flush(&mut run, &mut out);
-        if r.is_ascii_lowercase() {
-            out.push(r);
+        flush(&mut in_digits, &mut wrote_nonzero, &mut out);
+        if c.is_ascii() {
+            let l = c.to_ascii_lowercase();
+            if l.is_ascii_lowercase() {
+                out.push(l);
+            }
+        } else {
+            for l in c.to_lowercase() {
+                if l.is_ascii_lowercase() {
+                    out.push(l);
+                }
+            }
         }
     }
-    flush(&mut run, &mut out);
+    flush(&mut in_digits, &mut wrote_nonzero, &mut out);
     out
 }
 
@@ -172,13 +205,6 @@ pub fn set_alias_keys(game: &str, set_code: &str, number: &str) -> (Vec<String>,
 
 pub fn alias_lookup_key(game: &str, set_code: &str) -> String {
     format!("{}|{}", game.trim().to_lowercase(), set_code.trim().to_uppercase())
-}
-
-/// knownSetAliases: how many mappings exist for a game.
-#[allow(dead_code)] // Go uses it in the coverage report only
-pub fn known_set_aliases(game: &str) -> usize {
-    let prefix = format!("{}|", game.trim().to_lowercase());
-    PRICE_SET_ALIASES.iter().filter(|a| a.0.starts_with(&prefix)).count()
 }
 
 /// setNameAliases: the marketplace set name plus the bare name after "CODE:".
@@ -271,12 +297,6 @@ mod tests {
         assert!(c.is_empty() && n.is_empty());
         let (c, n) = set_alias_keys("universus", "FT01", "001");
         assert!(c.is_empty() && !n.is_empty());
-    }
-
-    #[test]
-    fn known_set_aliases_counts_per_game() {
-        assert!(known_set_aliases("universus") > 0);
-        assert_eq!(known_set_aliases("pokemon"), 0);
     }
 
     #[test]

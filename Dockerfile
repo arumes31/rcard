@@ -21,7 +21,7 @@ COPY rust/Cargo.toml rust/Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo fetch --locked && rm -rf src
 
 COPY rust ./
-RUN cargo build --release --locked && \
+RUN cargo build --release --locked --bin rcard --bin catalog --bin pricegaps && \
 	cp target/release/rcard /app/main && \
 	cp target/release/catalog /app/catalog && \
 	cp target/release/pricegaps /app/pricegaps
@@ -50,10 +50,10 @@ RUN echo "apk refresh ${APK_REFRESH}" && apk add --no-cache \
 
 RUN addgroup -S -g 10001 rcard \
     && adduser -S -D -H -u 10001 -G rcard rcard \
-    && mkdir -p /app/data/cache /app/data/catalog-images /app/data/card-photos /tmp/rcard \
-    && chown -R rcard:rcard /app /tmp/rcard
+    && mkdir -p /app/data/cache /app/data/catalog-images /app/data/card-photos \
+    && chown -R rcard:rcard /app
 
-ENV HOME=/tmp/rcard
+ENV HOME=/tmp
 
 WORKDIR /app
 

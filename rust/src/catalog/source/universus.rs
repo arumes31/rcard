@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/universus.go (UVS Ultra listing, POST pages of 50).
 use super::hololive::{first_attr, first_text, sel, text_all};
 use super::*;
@@ -45,11 +65,11 @@ impl Provider for UniVersusProvider {
                 total_items = 50;
                 result.complete_snapshot = false; // unknown catalog size: the first page proves nothing
             }
-            let mut total_pages = (total_items + 49) / 50;
+            let mut total_pages = total_items.saturating_add(49) / 50;
             if self.max_pages > 0 && total_pages > self.max_pages {
                 total_pages = self.max_pages;
                 result.complete_snapshot = false;
-            } else if request.mode == Some(SyncMode::Incremental) && self.max_pages <= 0 {
+            } else if request.mode == Some(SyncMode::Incremental) && self.max_pages <= 0 && total_pages > 5 {
                 total_pages = 5; // incremental mode checks the first 5 pages (250 cards)
                 result.complete_snapshot = false;
             }
@@ -97,7 +117,13 @@ impl UniVersusProvider {
         if !resp.status().is_success() {
             return Err(Error::new(format!("universus: POST {endpoint} returned status {}", status_text(resp.status()))));
         }
-        let body = read_limited(ctx, &mut resp, self.http.max_body_bytes() + 1).await?.unwrap_or_default();
+        let max = self.http.max_body_bytes();
+        let body = read_limited(ctx, &mut resp, max.saturating_add(1))
+            .await?
+            .map_err(|e| Error::new(format!("universus: reading {endpoint}: {e}")))?;
+        if body.len() as i64 > max {
+            return Err(Error::new(format!("universus: response from {endpoint} exceeds {max} bytes")));
+        }
         Ok((Some(String::from_utf8_lossy(&body).into_owned()), meta))
     }
 }
@@ -131,7 +157,7 @@ fn preview(onmouse: &str) -> Option<(String, String)> {
     let mut rest = onmouse;
     while let Some(i) = rest.find("preview2('") {
         rest = &rest[i + "preview2('".len()..];
-        let Some(end) = rest.find('\'') else { return None };
+        let end = rest.find('\'')?;
         let ext = &rest[..end];
         if ext.is_empty() {
             continue;
@@ -150,21 +176,24 @@ fn preview(onmouse: &str) -> Option<(String, String)> {
 }
 
 fn parse_page(html: &str, image_base: &str, seen: &mut HashSet<String>) -> Vec<CardRecord> {
+    static CARD_SEL: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("div.card"));
+    static HOVER: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel(r#"div[onmouseover*="preview"]"#));
+    static TITLE: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel(".card_title h1"));
+    static INFO: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel(".card-important-info"));
     let doc = Html::parse_document(html);
-    let (card_sel, hover, title, info) = (sel("div.card"), sel(r#"div[onmouseover*="preview"]"#), sel(".card_title h1"), sel(".card-important-info"));
     let mut out = Vec::new();
-    for card in doc.select(&card_sel) {
-        let onmouse = first_attr(card, &hover, "onmouseover");
+    for card in doc.select(&CARD_SEL) {
+        let onmouse = first_attr(card, &HOVER, "onmouseover");
         let (ext, num) = preview(&onmouse).map(|(e, n)| (e.trim().to_string(), n.trim().to_string())).unwrap_or_default();
-        let card_id = if !ext.is_empty() && !num.is_empty() { format!("{ext}-{num}") } else { first_text(card, &title) };
+        let card_id = if !ext.is_empty() && !num.is_empty() { format!("{ext}-{num}") } else { first_text(card, &TITLE) };
         if card_id.is_empty() || !seen.insert(card_id.clone()) {
             continue;
         }
-        let mut name = first_text(card, &title);
+        let mut name = first_text(card, &TITLE);
         if name.is_empty() {
             name = card_id.clone();
         }
-        let rarity = rarity(&text_all(card, &info));
+        let rarity = rarity(&text_all(card, &INFO));
         let mut set_code = ext.to_uppercase();
         if set_code.is_empty() {
             set_code = "UniVersus".into();

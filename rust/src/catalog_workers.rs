@@ -1,4 +1,23 @@
-#![allow(dead_code)] // wired up by the integrator
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! What cmd/rcard starts for the catalog (Go: app.go initServices/startBackgroundWorkers):
 //! the per-source sync workers, the image worker and the fingerprint progress reporter.
 //! Declared only by main.rs; the integrator decides where to call `run_catalog_workers`.
@@ -10,13 +29,14 @@ use crate::catalog::{
     source::{self, HttpOptions},
     worker::{Callback, CatalogImageWorker, CatalogImageWorkerConfig, CatalogWorker, ProgressReporter},
 };
+use crate::config::Config;
 use crate::log;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-/// The CATALOG_* variables of internal/config (same names and defaults).
+/// The CATALOG_* variables mapped from the validated application Config.
 #[derive(Debug, Clone)]
 pub struct CatalogConfig {
     pub enabled: bool,
@@ -32,39 +52,21 @@ pub struct CatalogConfig {
     pub image_poll_interval_ms: i64,
 }
 
-/// strconv.ParseBool
-fn parse_bool(v: &str) -> Option<bool> {
-    match v {
-        "1" | "t" | "T" | "TRUE" | "true" | "True" => Some(true),
-        "0" | "f" | "F" | "FALSE" | "false" | "False" => Some(false),
-        _ => None,
-    }
-}
-
-fn env_or<T>(name: &str, default: T, parse: impl Fn(&str) -> Option<T>) -> Result<T, String> {
-    match std::env::var(name) {
-        Ok(v) if !v.is_empty() => parse(&v).ok_or_else(|| format!("config error: invalid {name}={v:?}")),
-        _ => Ok(default),
-    }
-}
-
 impl CatalogConfig {
-    pub fn from_env() -> Result<CatalogConfig, String> {
-        let int = |s: &str| s.parse::<i64>().ok();
-        let text = |s: &str| Some(s.to_string());
-        Ok(CatalogConfig {
-            enabled: env_or("CATALOG_ENABLED", true, parse_bool)?,
-            language: env_or("CATALOG_LANGUAGE", source::DEFAULT_LANGUAGES.to_string(), text)?,
-            sync_interval_mins: env_or("CATALOG_SYNC_INTERVAL_MINUTES", 360, int)?,
-            batch_size: env_or("CATALOG_BATCH_SIZE", 500, int)?,
-            request_delay_ms: env_or("CATALOG_REQUEST_DELAY_MS", 100, int)?,
-            weiss_max_pages: env_or("CATALOG_WEISS_MAX_PAGES", 0, int)?,
-            images_enabled: env_or("CATALOG_IMAGES_ENABLED", true, parse_bool)?,
-            image_store: env_or("CATALOG_IMAGE_STORE", "data/catalog-images".to_string(), text)?,
-            image_batch_size: env_or("CATALOG_IMAGE_BATCH_SIZE", 8, int)?,
-            image_concurrency: env_or("CATALOG_IMAGE_CONCURRENCY", 4, int)?,
-            image_poll_interval_ms: env_or("CATALOG_IMAGE_POLL_INTERVAL_MS", 5000, int)?,
-        })
+    pub fn from_app(cfg: &Config) -> CatalogConfig {
+        CatalogConfig {
+            enabled: cfg.catalog_enabled,
+            language: if cfg.catalog_language.is_empty() { source::DEFAULT_LANGUAGES.to_string() } else { cfg.catalog_language.clone() },
+            sync_interval_mins: cfg.catalog_sync_interval_mins,
+            batch_size: cfg.catalog_batch_size,
+            request_delay_ms: cfg.catalog_request_delay_ms,
+            weiss_max_pages: cfg.catalog_weiss_max_pages,
+            images_enabled: cfg.catalog_images_enabled,
+            image_store: if cfg.catalog_image_store.is_empty() { "data/catalog-images".to_string() } else { cfg.catalog_image_store.clone() },
+            image_batch_size: cfg.catalog_image_batch_size,
+            image_concurrency: cfg.catalog_image_concurrency,
+            image_poll_interval_ms: cfg.catalog_image_poll_interval_ms,
+        }
     }
 }
 
@@ -82,19 +84,9 @@ pub struct CatalogHooks {
 }
 
 /// Starts the catalog workers like cmd/rcard and returns when `shutdown` is cancelled and
-/// every worker has stopped. Without hooks the card-cache reloads are skipped.
-pub async fn run_catalog_workers(app: App, shutdown: CancellationToken) {
-    run_catalog_workers_with(app, shutdown, CatalogHooks::default()).await
-}
-
+/// every worker has stopped.
 pub async fn run_catalog_workers_with(app: App, shutdown: CancellationToken, hooks: CatalogHooks) {
-    let cfg = match CatalogConfig::from_env() {
-        Ok(c) => c,
-        Err(e) => {
-            log::error("catalog initialization failed", &[("error", &e)]);
-            return;
-        }
-    };
+    let cfg = CatalogConfig::from_app(&app.cfg);
     let Some(db) = app.db.clone() else { return };
     if !cfg.enabled && !cfg.images_enabled {
         return;
@@ -206,9 +198,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_bool_like_go() {
-        assert_eq!(parse_bool("T"), Some(true));
-        assert_eq!(parse_bool("False"), Some(false));
-        assert_eq!(parse_bool("yes"), None);
+    fn from_app_keeps_defaults_when_strings_empty() {
+        let mut c = Config::for_test();
+        c.catalog_language.clear();
+        c.catalog_image_store.clear();
+        let cc = CatalogConfig::from_app(&c);
+        assert_eq!(cc.language, source::DEFAULT_LANGUAGES);
+        assert_eq!(cc.image_store, "data/catalog-images");
     }
 }

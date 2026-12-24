@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/registry.go and image_hosts.go.
 use super::HttpOptions;
 use crate::catalog::Provider;
@@ -7,7 +27,7 @@ pub fn default_providers(options: &HttpOptions, language: &str, max_weiss_pages:
     use super::*;
     use crate::catalog::Game;
     let o = || options.clone();
-    let tcgcsv = |id: i64, provider: &str, game: Game| -> Box<dyn Provider> { Box::new(tcgcsv::TcgcsvProvider::new(o(), id, provider, game, "")) };
+    let tcgcsv = |id: i64, provider: &str, game: Game, default_set: &str| -> Box<dyn Provider> { Box::new(tcgcsv::TcgcsvProvider::new(o(), id, provider, game, default_set)) };
     vec![
         Box::new(tcgdex::TcgdexProvider { http: o(), base_url: String::new(), language: language.into() }),
         Box::new(scryfall::ScryfallProvider { http: o(), ..Default::default() }),
@@ -34,11 +54,11 @@ pub fn default_providers(options: &HttpOptions, language: &str, max_weiss_pages:
         Box::new(vanguard::VanguardProvider { http: o(), ..Default::default() }),
         Box::new(hololive::HololiveProvider { http: o(), ..Default::default() }),
         Box::new(duelmasters::DuelMastersProvider { http: o(), ..Default::default() }),
-        tcgcsv(90, "cookierun_braverse", Game::CookieRun),
-        tcgcsv(17, "force_of_will", Game::ForceOfWill),
-        tcgcsv(67, "wixoss", Game::WIXOSS),
-        tcgcsv(78, "alpha_clash", Game::AlphaClash),
-        tcgcsv(89, "riftbound", Game::Riftbound),
+        tcgcsv(90, "cookierun_braverse", Game::CookieRun, "CookieRun"),
+        tcgcsv(17, "force_of_will", Game::ForceOfWill, "ForceOfWill"),
+        tcgcsv(67, "wixoss", Game::WIXOSS, "WIXOSS"),
+        tcgcsv(78, "alpha_clash", Game::AlphaClash, "AlphaClash"),
+        tcgcsv(89, "riftbound", Game::Riftbound, "Riftbound"),
     ]
 }
 
@@ -50,7 +70,7 @@ pub fn default_image_hosts() -> HashMap<String, Vec<String>> {
         ("onepiece_official", &["en.onepiece-cardgame.com"]),
         ("lorcanajson", &["api.lorcana.ravensburger.com"]),
         ("weiss_official", &["en.ws-tcg.com", "ws-tcg.com", "www.ws-tcg.com"]),
-        ("ygoprodeck", &["images.ygoprodeck.com"]),
+        ("ygoprodeck", &["images.ygoprodeck.com", "tcgplayer-cdn.tcgplayer.com"]),
         ("swudb", &["cdn.swu-db.com"]),
         ("fabcube", &["storage.googleapis.com"]),
         ("digimoncardio", &["images.digimoncard.io"]),
@@ -95,5 +115,6 @@ mod tests {
         }
         assert_eq!(ids.len(), 30);
         assert_eq!(ids[..3], ["tcgdex", "scryfall", "onepiece_official"]);
+        assert!(hosts["ygoprodeck"].iter().any(|h| h == "tcgplayer-cdn.tcgplayer.com"));
     }
 }

@@ -82,7 +82,7 @@
               style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom))" @click.away="showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus())">
             <div class="flex justify-between items-center">
                  <h3 data-i18n id="new-binder-title" class="font-display text-xl font-bold text-zinc-100">New binder</h3>
-                 <button data-i18n-attrs="aria-label" type="button" aria-label="Close new binder dialog" @click="showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus())" class="btn-ghost min-h-11 px-2.5 -mr-2 -mt-1">
+                 <button data-i18n-attrs="aria-label title" type="button" aria-label="Close new binder dialog" title="Close new binder dialog" @click="showNewBinderModal = false; $nextTick(() => $refs.newBinderTrigger?.focus())" class="btn-ghost min-h-11 px-2.5 -mr-2 -mt-1">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>

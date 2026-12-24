@@ -30,19 +30,25 @@ test('coverage guard rejects a new untranslated label, an unmarked label, and a 
 
 test('literal HTTP errors and notifications returned by handlers have German translations', () => {
   const failures = [];
-  for (const file of fs.readdirSync('internal/handlers').filter(name => name.endsWith('.go') && !name.endsWith('_test.go'))) {
-    const source = fs.readFileSync('internal/handlers/' + file, 'utf8');
-    for (const match of source.matchAll(/http\.Error\(w,\s*("(?:\\.|[^"\\])*")|"(?:msg|Message)":\s*("(?:\\.|[^"\\])*")/g)) {
-      const text = JSON.parse(match[1] || match[2]);
+  const files = fs.readdirSync('rust/src/handlers', { recursive: true }).filter(name => name.endsWith('.rs') && !/(^|[\\/])tests?([\\/.]|$)/.test(name));
+  for (const file of files) {
+    const source = fs.readFileSync('rust/src/handlers/' + file, 'utf8');
+    for (const match of source.matchAll(/(?:http_error\(\s*[\w:]+,|\b(?:bad|ise)\(|\(StatusCode::\w+,)\s*("(?:\\.|[^"\\])*")|"(?:msg|Message)":\s*("(?:\\.|[^"\\])*")|\.set\("Message",\s*("(?:\\.|[^"\\])*")\)/g)) {
+      const text = JSON.parse(match[1] || match[2] || match[3]);
+      if (text.startsWith('{')) continue; // a JSON body, not a message
       if (!hasTranslation(text)) failures.push(`${file}: missing German response: ${text}`);
     }
   }
+  assert.ok(files.length > 0);
   assert.deepEqual(failures, [], failures.join('\n'));
 });
 
 test('translated options retain submitted values and placeholders match across languages', () => {
   assert.match(auditTemplate('<option data-i18n>Raw</option>', 'fixture', hasTranslation).join('\n'), /explicit value/);
-  for (const [english, german] of Object.entries(patterns)) {
-    assert.deepEqual(german.match(/\{\d+\}/g)?.sort(), english.match(/\{\d+\}/g)?.sort(), english);
+  for (const key of Object.keys(german)) {
+    assert.doesNotMatch(key, /\{\d+\}/, `pattern placeholder in german: ${key}`);
+  }
+  for (const [english, translated] of Object.entries(patterns)) {
+    assert.deepEqual(translated.match(/\{\d+\}/g)?.sort(), english.match(/\{\d+\}/g)?.sort(), english);
   }
 });

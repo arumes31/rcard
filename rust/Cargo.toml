@@ -16,6 +16,16 @@ path = "src/bin/catalog/main.rs"
 # The shared catalog modules are tested through the rcard binary.
 test = false
 
+[[bin]]
+name = "ui_scan"
+path = "src/bin/ui_scan/main.rs"
+
+[[bin]]
+name = "scan_matrix"
+path = "src/bin/scan_matrix/main.rs"
+# The shared scan modules are tested through the rcard binary.
+test = false
+
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync", "io-util", "fs"] }

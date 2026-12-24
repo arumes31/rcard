@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/swudb.go
 use super::scryfall::{F, go_struct};
 use super::*;
@@ -72,7 +92,7 @@ impl SwudbProvider {
             }
             let set_id = set.s("setId");
             let full_name = set.s("fullName");
-            let endpoint = format!("{base}/cards/{set_id}");
+            let endpoint = format!("{base}/cards/{}", path_escape(&set_id));
             let response = match get_json(ctx, &self.http, &endpoint, &FetchRequest::default()).await {
                 Ok((v, _)) => v,
                 Err(e) => {
@@ -89,6 +109,7 @@ impl SwudbProvider {
                 if name.is_empty() || number.is_empty() {
                     continue;
                 }
+                let set_name = if full_name.trim().is_empty() { if card_set.is_empty() { set_id.clone() } else { card_set.clone() } } else { full_name.clone() };
                 let cid = card.s("cid");
                 let source_card_id = if cid.is_empty() { format!("{card_set}-{number}") } else { cid };
                 let front = card.s("FrontArt");
@@ -97,7 +118,7 @@ impl SwudbProvider {
                     source_card_id: source_card_id.clone(),
                     name,
                     set_code: card_set.clone(),
-                    set_name: full_name.clone(),
+                    set_name: set_name.clone(),
                     collector_number: number.clone(),
                     rarity: card.s("Rarity"),
                     language: "en".into(),
@@ -115,7 +136,7 @@ impl SwudbProvider {
                 record.printings = vec![PrintingRecord {
                     source_printing_id: source_card_id,
                     set_code: card_set,
-                    set_name: full_name.clone(),
+                    set_name,
                     collector_number: number,
                     rarity: record.rarity.clone(),
                     language: "en".into(),

@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! A Go html/template interpreter for the app's templates/ folder, so the Rust and Go
 //! builds render the same files byte for byte. Supports the subset the templates use:
 //! actions with trim markers and comments, pipelines, variables, if/else if/else, range
@@ -18,7 +38,9 @@ pub enum V {
     Str(String),
     /// shopspring/decimal.Decimal (struct: always truthy, String() trims zeros).
     Dec(Decimal),
-    /// template.HTML: trusted, not escaped in text.
+    /// template.HTML: trusted, not escaped in text. No handler builds one today; kept
+    /// so the interpreter keeps html/template semantics for it.
+    #[allow(dead_code)]
     Html(String),
     List(Vec<V>),
     Map(BTreeMap<String, V>),
@@ -228,7 +250,7 @@ pub fn html_escape(s: &str) -> String {
 
 fn is_safe_url(s: &str) -> bool {
     match s.split_once(':') {
-        Some((proto, _)) if !proto.contains('/') => ["http", "https", "mailto"].iter().any(|p| proto.eq_ignore_ascii_case(p)),
+        Some((proto, _)) if !proto.contains(['/', '?', '#']) => ["http", "https", "mailto"].iter().any(|p| proto.eq_ignore_ascii_case(p)),
         _ => true,
     }
 }
@@ -236,22 +258,44 @@ fn is_safe_url(s: &str) -> bool {
 fn process_url(s: &str, norm: bool) -> String {
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len() + 16);
-    let mut written = 0;
-    for i in 0..b.len() {
-        let c = b[i];
+    for (i, &c) in b.iter().enumerate() {
         let keep = match c {
             b'!' | b'#' | b'$' | b'&' | b'*' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'?' | b'@' | b'[' | b']' => norm,
             b'-' | b'.' | b'_' | b'~' => true,
             b'%' => norm && i + 2 < b.len() && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit(),
             c => c.is_ascii_alphanumeric(),
         };
-        if !keep {
-            out.push_str(&s[written..i]);
+        if keep {
+            out.push(c as char);
+        } else {
             let _ = write!(out, "%{c:02x}");
-            written = i + 1;
         }
     }
-    out.push_str(&s[written..]);
+    out
+}
+
+/// html/template htmlNospaceEscaper for unquoted HTML attributes.
+fn html_nospace_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\0' => out.push('\u{FFFD}'),
+            '\t' => out.push_str("&#9;"),
+            '\n' => out.push_str("&#10;"),
+            '\x0c' => out.push_str("&#12;"),
+            '\r' => out.push_str("&#13;"),
+            ' ' => out.push_str("&#32;"),
+            '"' => out.push_str("&#34;"),
+            '&' => out.push_str("&amp;"),
+            '\'' => out.push_str("&#39;"),
+            '+' => out.push_str("&#43;"),
+            '<' => out.push_str("&lt;"),
+            '=' => out.push_str("&#61;"),
+            '>' => out.push_str("&gt;"),
+            '`' => out.push_str("&#96;"),
+            c => out.push(c),
+        }
+    }
     out
 }
 
@@ -281,6 +325,7 @@ enum UrlPart {
 enum Ctx {
     Text,
     Attr,
+    AttrUnquoted,
     Url(UrlPart),
     Css,
     /// Bare JS value inside <script>.
@@ -361,6 +406,7 @@ fn escape(ctx: Ctx, v: &V) -> String {
             _ => html_escape(&s),
         },
         Ctx::Attr => html_escape(&s),
+        Ctx::AttrUnquoted => html_nospace_escape(&s),
         Ctx::Url(UrlPart::None) => {
             let f = if is_safe_url(&s) { s } else { "#ZgotmplZ".into() };
             html_escape(&process_url(&f, true))
@@ -414,11 +460,15 @@ enum Html {
 impl Html {
     fn ctx(&self) -> Ctx {
         match self {
+            Html::Value { quote: None, ctx: Ctx::Attr, .. } => Ctx::AttrUnquoted,
             Html::Value { ctx, .. } => *ctx,
             Html::Raw(_, _, Sub::Line | Sub::Block) | Html::Comment => Ctx::Drop,
             Html::Raw(_, Ctx::Js, Sub::Str(_)) => Ctx::JsStr,
             Html::Raw(_, c, _) => *c,
-            Html::BeforeValue(_, a) => attr_ctx(a),
+            Html::BeforeValue(_, a) => match attr_ctx(a) {
+                Ctx::Attr => Ctx::AttrUnquoted,
+                other => other,
+            },
             _ => Ctx::Text,
         }
     }
@@ -751,7 +801,7 @@ fn tokenize_action(s: &str) -> Result<Vec<String>, Error> {
             i += 1;
         } else {
             let mut j = i;
-            while j < b.len() && !b[j].is_ascii_whitespace() && !matches!(b[j], b'(' | b')' | b'|' | b',' | b'=') && !s[j..].starts_with(":=") {
+            while j < b.len() && !b[j].is_ascii_whitespace() && !matches!(b[j], b'(' | b')' | b'|' | b',' | b'=') && !(b[j] == b':' && b.get(j + 1) == Some(&b'=')) {
                 j += 1;
             }
             toks.push(s[i..j].to_string());
@@ -788,6 +838,9 @@ fn parse_pipeline(toks: &[String]) -> Result<Pipeline, Error> {
                     depth -= 1;
                 }
                 j += 1;
+            }
+            if depth != 0 {
+                return Err(Error("unclosed left paren".into()));
             }
             cur.push(Arg::Pipe(Box::new(parse_pipeline(&toks[i + 1..j - 1])?)));
             i = j;
@@ -1199,7 +1252,7 @@ fn is_method(name: &str) -> bool {
 
 fn method_call(obj: &V, method: &str, args: &[V]) -> Option<V> {
     match (obj, method, args) {
-        (V::Dec(d), "StringFixed", [V::Int(n)]) => Some(V::Str(dec_fixed(d, *n as u32))),
+        (V::Dec(d), "StringFixed", [V::Int(n)]) => Some(V::Str(dec_fixed(d, u32::try_from(*n).ok()?))),
         (V::Dec(d), "String", []) => Some(V::Str(dec_string(d))),
         _ => None,
     }

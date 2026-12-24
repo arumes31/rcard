@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/worker/policy.go: rate limiter, retry delays, the per-provider
 //! circuit, the advisory cycle lease and the JSONL failure sink.
 use sqlx::{PgPool, pool::PoolConnection, postgres::Postgres};
@@ -23,7 +43,7 @@ impl Limiter {
     }
 
     pub async fn wait(&self) {
-        if self.rate <= 0.0 {
+        if !self.rate.is_finite() || self.rate <= 0.0 {
             return;
         }
         let delay = {
@@ -32,10 +52,21 @@ impl Limiter {
             s.0 = (s.0 + now.duration_since(s.1).as_secs_f64() * self.rate).min(self.burst);
             s.1 = now;
             s.0 -= 1.0;
-            if s.0 < 0.0 { Duration::from_secs_f64(-s.0 / self.rate) } else { Duration::ZERO }
+            if s.0 < 0.0 {
+                let secs = -s.0 / self.rate;
+                if secs.is_finite() { Duration::try_from_secs_f64(secs).unwrap_or(Duration::from_secs(3600)) } else { Duration::ZERO }
+            } else {
+                Duration::ZERO
+            }
         };
         if !delay.is_zero() {
-            tokio::time::sleep(delay).await;
+            const CHUNK: Duration = Duration::from_secs(3600);
+            let mut left = delay;
+            while !left.is_zero() {
+                let step = left.min(CHUNK);
+                tokio::time::sleep(step).await;
+                left -= step;
+            }
         }
     }
 }
@@ -155,6 +186,12 @@ impl FailureSink {
             std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o750);
             b.create(dir).map_err(|e| format!("creating worker failure directory: {e}"))?;
         }
+        const MAX_FAILURE_LOG_BYTES: u64 = 10 * 1024 * 1024;
+        if std::fs::metadata(&self.path).is_ok_and(|m| m.len() >= MAX_FAILURE_LOG_BYTES) {
+            let mut rotated = self.path.as_os_str().to_owned();
+            rotated.push(".1");
+            let _ = std::fs::rename(&self.path, rotated);
+        }
         let mut o = std::fs::OpenOptions::new();
         o.append(true).create(true);
         #[cfg(unix)]
@@ -201,5 +238,22 @@ mod tests {
         assert!(start.elapsed() >= Duration::from_millis(90));
         let unlimited = Limiter::new(0.0, 1);
         unlimited.wait().await;
+        let nan = Limiter::new(f64::NAN, 1);
+        nan.wait().await;
+    }
+
+    #[test]
+    fn failure_sink_rotates_at_size_limit() {
+        let dir = std::env::temp_dir().join(format!("rcard-sink-rot-{}", rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("failures.jsonl");
+        let f = std::fs::File::create(&path).unwrap();
+        f.set_len(10 * 1024 * 1024).unwrap();
+        drop(f);
+        let sink = FailureSink::new(path.to_str().unwrap()).unwrap();
+        sink.store(&FailureRecord { occurred_at: chrono::Utc::now(), operation: "price".into(), card_id: "c1".into(), game: "pokemon".into(), attempts: 1, error: "err".into() }).unwrap();
+        assert!(dir.join("failures.jsonl.1").exists());
+        assert!(std::fs::metadata(&path).unwrap().len() < 1024);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

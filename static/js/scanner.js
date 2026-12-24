@@ -34,6 +34,7 @@
     deu: Object.freeze({ flag: '🇩🇪', code: 'DE' }),
     fra: Object.freeze({ flag: '🇫🇷', code: 'FR' }),
     spa: Object.freeze({ flag: '🇪🇸', code: 'ES' }),
+    ita: Object.freeze({ flag: '🇮🇹', code: 'IT' }),
     chi_sim: Object.freeze({ flag: '🇨🇳', code: '简' }),
     chi_tra: Object.freeze({ flag: '🇹🇼', code: '繁' }),
     kor: Object.freeze({ flag: '🇰🇷', code: 'KO' }),
@@ -159,6 +160,40 @@
       { value: 'eng', label: 'English', flag: '🇺🇸', code: 'EN' },
     ]),
   });
+
+  const GAMES = Object.freeze([
+    { id: 'pokemon', label: 'Pokémon' },
+    { id: 'magic', label: 'Magic: The Gathering' },
+    { id: 'one_piece', label: 'One Piece' },
+    { id: 'lorcana', label: 'Disney Lorcana' },
+    { id: 'weiss_schwarz', label: 'Weiss Schwarz' },
+    { id: 'yugioh', label: 'Yu-Gi-Oh!' },
+    { id: 'star_wars_unlimited', label: 'Star Wars: Unlimited' },
+    { id: 'flesh_and_blood', label: 'Flesh and Blood' },
+    { id: 'digimon', label: 'Digimon Card Game' },
+    { id: 'grand_archive', label: 'Grand Archive TCG' },
+    { id: 'altered', label: 'Altered' },
+    { id: 'sorcery', label: 'Sorcery: Contested Realm' },
+    { id: 'dragon_ball_super', label: 'Dragon Ball Super' },
+    { id: 'dbs_fusion_world', label: 'DBS Fusion World' },
+    { id: 'union_arena', label: 'Union Arena' },
+    { id: 'gundam', label: 'Gundam Card Game' },
+    { id: 'battlespirits_saga', label: 'Battle Spirits Saga' },
+    { id: 'world_of_warcraft', label: 'World of Warcraft TCG' },
+    { id: 'fftcg', label: 'Final Fantasy TCG' },
+    { id: 'godzilla', label: 'Godzilla Card Game' },
+    { id: 'shadowverse_evolve', label: 'Shadowverse: Evolve' },
+    { id: 'universus', label: 'UniVersus' },
+    { id: 'vanguard', label: 'Cardfight!! Vanguard' },
+    { id: 'hololive', label: 'hololive OCG' },
+    { id: 'duel_masters', label: 'Duel Masters' },
+    { id: 'cookie_run', label: 'CookieRun: Braverse' },
+    { id: 'force_of_will', label: 'Force of Will' },
+    { id: 'wixoss', label: 'WIXOSS' },
+    { id: 'alpha_clash', label: 'Alpha Clash' },
+    { id: 'riftbound', label: 'Riftbound TCG' },
+  ]);
+  const GAME_LABELS = Object.freeze(Object.fromEntries(GAMES.map((g) => [g.id, g.label])));
 
   const STORAGE_KEYS = Object.freeze({
     game: 'pokget_scan_game',
@@ -466,6 +501,9 @@
       csrfToken: String(config.csrfToken || ''),
       showLangPopover: false,
       showGamePopover: false,
+      games: GAMES,
+      destroyed: false,
+      cameraEpoch: 0,
 
       currentLangFlag(l) {
         return (LANGUAGE_METADATA[l] || LANGUAGE_METADATA[this.lang])?.flag || '🌐';
@@ -584,6 +622,8 @@
       },
 
       destroy() {
+        this.destroyed = true;
+        this.cameraEpoch += 1;
         this.cancelScan('destroyed');
         this.setScanning(false);
         stopStream(this.activeStream);
@@ -708,7 +748,8 @@
       },
 
       async startCamera() {
-        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return;
+        if (this.destroyed || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return;
+        const epoch = ++this.cameraEpoch;
         this.cameraError = '';
         const requestedCamera = this.currentCamera;
         const preferred = requestedCamera
@@ -725,6 +766,7 @@
           try {
             stream = await navigator.mediaDevices.getUserMedia({ video: preferred, audio: false });
           } catch (error) {
+            if (this.destroyed || epoch !== this.cameraEpoch) return;
             if (!requestedCamera || error.name === 'NotAllowedError') throw error;
             this.currentCamera = '';
             stream = await navigator.mediaDevices.getUserMedia({
@@ -733,9 +775,18 @@
             });
           }
 
+          if (this.destroyed || epoch !== this.cameraEpoch) {
+            stopStream(stream);
+            return;
+          }
           this.activeStream = stream;
           this.$refs.video.srcObject = stream;
           await this.$refs.video.play().catch(() => {});
+          if (this.destroyed || epoch !== this.cameraEpoch) {
+            stopStream(stream);
+            if (this.activeStream === stream) this.activeStream = null;
+            return;
+          }
           const track = stream.getVideoTracks()[0];
           const actualCamera = track?.getSettings?.().deviceId || '';
           try {
@@ -749,6 +800,7 @@
           }
           await this.loadCameras();
         } catch (error) {
+          if (this.destroyed || epoch !== this.cameraEpoch) return;
           console.warn('Camera unavailable', error);
           if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
             this.cameraError = 'Camera permission was denied. Allow it in browser settings or upload a photo.';
@@ -1161,6 +1213,8 @@
             image_url: safeImageURL(match.image_url),
             set: String(match.set || ''),
             collector_number: String(match.collector_number || ''),
+            variant: String(match.variant || ''),
+            rarity: String(match.rarity || ''),
             language: String(match.language || ''),
             confidence: clamp(Number(match.confidence) || 0, 0, 100),
           })).filter((match) => match.id)
@@ -1289,47 +1343,14 @@
   return Object.freeze({
     AUTO_LANGUAGE,
     DEFAULT_LINES,
+    GAMES,
     LANGUAGE_METADATA,
     LANGUAGE_OPTIONS,
     MAX_FILE_BYTES,
     centeringMetrics,
     createCardScanner,
     friendlyHTTPError,
-    gameLabel: (g) => {
-      const labels = {
-        pokemon: 'Pokémon',
-        magic: 'Magic: The Gathering',
-        one_piece: 'One Piece',
-        lorcana: 'Disney Lorcana',
-        weiss_schwarz: 'Weiss Schwarz',
-        yugioh: 'Yu-Gi-Oh!',
-        star_wars_unlimited: 'Star Wars: Unlimited',
-        flesh_and_blood: 'Flesh and Blood',
-        digimon: 'Digimon Card Game',
-        grand_archive: 'Grand Archive TCG',
-        altered: 'Altered',
-        sorcery: 'Sorcery: Contested Realm',
-        dragon_ball_super: 'Dragon Ball Super',
-        dbs_fusion_world: 'DBS Fusion World',
-        union_arena: 'Union Arena',
-        gundam: 'Gundam Card Game',
-        battlespirits_saga: 'Battle Spirits Saga',
-        world_of_warcraft: 'World of Warcraft TCG',
-        fftcg: 'Final Fantasy TCG',
-        godzilla: 'Godzilla Card Game',
-        shadowverse_evolve: 'Shadowverse: Evolve',
-        universus: 'UniVersus',
-        vanguard: 'Cardfight!! Vanguard',
-        hololive: 'hololive OCG',
-        duel_masters: 'Duel Masters',
-        cookie_run: 'CookieRun: Braverse',
-        force_of_will: 'Force of Will',
-        wixoss: 'WIXOSS',
-        alpha_clash: 'Alpha Clash',
-        riftbound: 'Riftbound TCG',
-      };
-      return labels[g] || 'Pokémon';
-    },
+    gameLabel: (g) => GAME_LABELS[g] || 'Pokémon',
     languagesForGame,
     normalizeLanguage,
     percentCropRect,

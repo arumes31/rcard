@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! gorilla/csrf v1.7.3 behind Go's http.CrossOriginProtection, as wired in
 //! cmd/rcard/main.go (newCSRFMiddleware). Cookie, field and header names are the
 //! ones the unchanged templates and JS send.
@@ -41,6 +61,10 @@ pub fn derive_key(master: &str, purpose: &str) -> Vec<u8> {
 impl Csrf {
     pub fn new(session_key: &str, secure: bool, body_limit: usize) -> Self {
         Csrf { key: derive_key(session_key, "rcard:csrf:auth"), secure, body_limit }
+    }
+
+    pub fn with_limit(&self, body_limit: usize) -> Self {
+        Csrf { key: self.key.clone(), secure: self.secure, body_limit }
     }
 
     fn real_token(&self, req: &Request) -> Option<Vec<u8>> {
@@ -143,7 +167,7 @@ pub async fn protect(State(c): State<Csrf>, req: Request, next: Next) -> Respons
         if let Some(v) = new_cookie {
             let later: Vec<HeaderValue> = res.headers().get_all(header::SET_COOKIE).iter().cloned().collect();
             res.headers_mut().remove(header::SET_COOKIE);
-            set_cookie(res.headers_mut(), &GoCookie { name: COOKIE, value: &v, max_age: Some(MAX_AGE), http_only: true, secure: c.secure, same_site: Some("Lax"), ..Default::default() });
+            set_cookie(res.headers_mut(), &GoCookie { name: COOKIE, value: &v, path: Some("/"), max_age: Some(MAX_AGE), http_only: true, secure: c.secure, same_site: Some("Lax") });
             for h in later {
                 res.headers_mut().append(header::SET_COOKIE, h);
             }
@@ -178,9 +202,10 @@ pub async fn protect(State(c): State<Csrf>, req: Request, next: Next) -> Respons
                 Err(_) => return finish(forbidden("referer not supplied"), new_cookie),
             }
         }
-        let bytes = match axum::body::to_bytes(body, c.body_limit).await {
-            Ok(b) => b,
-            Err(_) => return finish(http_error(StatusCode::PAYLOAD_TOO_LARGE, "http: request body too large"), new_cookie),
+        let bytes = match tokio::time::timeout(std::time::Duration::from_secs(30), axum::body::to_bytes(body, c.body_limit)).await {
+            Ok(Ok(b)) => b,
+            Ok(Err(_)) => return finish(http_error(StatusCode::PAYLOAD_TOO_LARGE, "http: request body too large"), new_cookie),
+            Err(_) => return finish(http_error(StatusCode::REQUEST_TIMEOUT, "Request timeout"), new_cookie),
         };
         match issued_token(&parts.headers, &bytes).await {
             None => return finish(forbidden("CSRF token not found in request"), new_cookie),
@@ -249,5 +274,14 @@ mod tests {
         for (headers, want) in cases {
             assert_eq!(post(&c, headers).await, (403, want.to_string()), "{headers:?}");
         }
+    }
+
+    #[test]
+    fn with_limit_preserves_key_and_overrides_body_limit() {
+        let base = Csrf::new("secret-key", true, 1024);
+        let custom = base.with_limit(4096);
+        assert_eq!(custom.key, base.key);
+        assert!(custom.secure);
+        assert_eq!(custom.body_limit, 4096);
     }
 }

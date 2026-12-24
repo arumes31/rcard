@@ -1,13 +1,48 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/models game.go and card_scope.go (TCG and language scope).
 
 /// NormalizeGame.
 pub fn normalize_game(game: &str) -> String {
-    let mut n = super::text::go_lower(game.trim()).replace('-', "_").replace(' ', "_").replace(':', "").replace('!', "");
+    let trimmed = game.trim();
+    // Zero-alloc fast path for already-canonical lowercase slugs.
+    if !trimmed.is_empty() && trimmed.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') && !trimmed.starts_with('_') && !trimmed.ends_with('_') && !trimmed.contains("__") {
+        if let Some(slug) = game_alias(trimmed) {
+            return slug.to_string();
+        }
+        return trimmed.to_string();
+    }
+    let mut n = super::text::go_lower(trimmed).replace(['-', ' '], "_").replace([':', '!'], "");
     while n.contains("__") {
         n = n.replace("__", "_");
     }
     let n = n.trim_matches('_').to_string();
-    let slug = match n.as_str() {
+    match game_alias(&n) {
+        Some(slug) => slug.to_string(),
+        None => n,
+    }
+}
+
+fn game_alias(n: &str) -> Option<&'static str> {
+    Some(match n {
         "pokemon" | "pokémon" | "pokemon_tcg" => "pokemon",
         "magic" | "mtg" | "magic_the_gathering" => "magic",
         "one_piece" | "onepiece" => "one_piece",
@@ -38,9 +73,8 @@ pub fn normalize_game(game: &str) -> String {
         "wixoss" => "wixoss",
         "alpha_clash" | "alphaclash" => "alpha_clash",
         "riftbound" | "rift_bound" => "riftbound",
-        _ => return n,
-    };
-    slug.to_string()
+        _ => return None,
+    })
 }
 
 const TCGS: &[&str] = &[
@@ -69,7 +103,7 @@ pub fn parse_language(value: &str) -> Option<Language> {
         "fr" | "fra" | "fre" | "french" => "fr",
         "es" | "esp" | "spa" | "spanish" => "es",
         "it" | "ita" | "italian" => "it",
-        "zh" | "zh-cn" | "zh-hans" | "chi-sim" | "zhs" => "zh-hans",
+        "zh" | "zho" | "zh-cn" | "zh-hans" | "chi-sim" | "zhs" => "zh-hans",
         "zh-tw" | "zh-hant" | "chi-tra" | "zht" => "zh-hant",
         "ko" | "kor" | "korean" => "ko",
         _ => return None,
@@ -82,7 +116,8 @@ pub fn iso639(l: Language) -> &'static str {
         "ja" => "jpn",
         "de" => "deu",
         "fr" => "fra",
-        "zh-hans" | "zh-hant" => "zho",
+        "zh-hans" => "zh-cn",
+        "zh-hant" => "zh-tw",
         "ko" => "kor",
         "es" => "spa",
         "it" => "ita",

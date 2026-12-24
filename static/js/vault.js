@@ -8,17 +8,11 @@
 let vaultInitialized = false;
 
 function initVault() {
-	if (vaultInitialized) {
-		// Re-initialize only rolling numbers for new content (HTMX swaps),
-		// but skip haptics to avoid duplicate click listeners.
-		initRollingNumbers();
-		return;
-	}
+	if (vaultInitialized) return;
 	vaultInitialized = true;
 	try {
 		window.localStorage.removeItem('htmx-history-cache');
 	} catch (_) {}
-	initRollingNumbers();
 	initHaptics();
 	initHeartbeat();
 	initPullToRefresh();
@@ -32,10 +26,8 @@ document.addEventListener('DOMContentLoaded', () => {
 	initVault();
 });
 
-// Re-init rolling numbers after HTMX content swaps (without duplicating haptic listeners)
 if (typeof htmx !== 'undefined') {
 	document.body.addEventListener('htmx:afterSettle', (event) => {
-		initRollingNumbers();
 		initSwipeToDelete(event.detail.target || document);
 		if (event.detail.target?.id === 'main-content') {
 			syncScannerState();
@@ -63,6 +55,7 @@ function currentView() {
 		'/trade': 'trade',
 		'/settings': 'settings'
 	};
+	if (window.location.pathname.startsWith('/binders/')) return 'binders';
 	return pathViews[window.location.pathname] || 'home';
 }
 
@@ -148,46 +141,6 @@ function currentFragmentPath() {
 	return (routes[view] || routes.home) + pageQuery;
 }
 
-// Improvement #8: Rolling Number Animation
-function animateValue(obj, start, end, duration, prefix = '', suffix = '', decimals = 0) {
-	let startTimestamp = null;
-	const step = (timestamp) => {
-		if (!startTimestamp) startTimestamp = timestamp;
-		const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-		const value = decimals === 0
-			? Math.floor(progress * (end - start) + start)
-			: progress * (end - start) + start;
-		if (decimals === 0) {
-			obj.textContent = prefix + value.toLocaleString() + suffix;
-		} else {
-			obj.textContent = prefix + value.toLocaleString(undefined, {
-				minimumFractionDigits: decimals,
-				maximumFractionDigits: decimals
-			}) + suffix;
-		}
-		if (progress < 1) {
-			window.requestAnimationFrame(step);
-		}
-	};
-	window.requestAnimationFrame(step);
-}
-
-function initRollingNumbers() {
-	const counters = document.querySelectorAll('.roll-counter');
-	counters.forEach(counter => {
-		// Skip if already animated (has data-animated attribute)
-		if (counter.hasAttribute('data-animated')) {
-			return;
-		}
-		counter.setAttribute('data-animated', 'true');
-		const target = parseFloat(counter.getAttribute('data-target'));
-		const prefix = counter.getAttribute('data-prefix') || '';
-		const suffix = counter.getAttribute('data-suffix') || '';
-		const decimals = Number.parseInt(counter.getAttribute('data-decimals') || '0', 10);
-		animateValue(counter, 0, target, 900, prefix, suffix, decimals);
-	});
-}
-
 // Improvement #10: Haptic Feedback
 function triggerHaptic(pattern = 10) {
 	if ('vibrate' in navigator) {
@@ -196,20 +149,10 @@ function triggerHaptic(pattern = 10) {
 }
 
 function initHaptics() {
-	document.querySelectorAll('button, .glass-button, .scan-fab').forEach(el => {
-		el.addEventListener('click', () => triggerHaptic(15));
+	document.addEventListener('click', (e) => {
+		if (e.target.closest('button, .glass-button, .scan-fab')) triggerHaptic(15);
 	});
 }
-
-// Improvement #11: Optimistic UI for Portfolio Addition
-document.body.addEventListener('htmx:beforeRequest', (evt) => {
-	const target = evt.detail.target;
-	if (target.classList.contains('add-card-btn')) {
-		target.innerHTML = '<span class="material-symbols-outlined animate-spin">sync</span>';
-		target.disabled = true;
-		triggerHaptic([10, 30, 10]);
-	}
-});
 
 // Passive XP Heartbeat (1 XP per 15 minutes)
 function initHeartbeat() {
@@ -220,19 +163,13 @@ function initHeartbeat() {
 		if (!csrfToken) return;
 
 		try {
-			const response = await fetch('/api/gamification/heartbeat', {
+			await fetch('/api/gamification/heartbeat', {
 				method: 'POST',
 				headers: {
 					'X-CSRF-Token': csrfToken,
 					'Content-Type': 'application/json'
 				}
 			});
-
-			if (response.ok) {
-				const data = await response.json();
-				console.log(`[Rcard] Heartbeat successful. XP: ${data.xp}, Rank: ${data.rank}`);
-				// Optional: Show a subtle notification or update UI
-			}
 		} catch (err) {
 			console.error('[Rcard] Heartbeat failed', err);
 		}
@@ -250,7 +187,8 @@ function initPullToRefresh() {
 	mainContent.addEventListener('touchstart', (e) => {
 		pulling = false;
 		// Card tools and form controls own their gestures; they must never reload the page.
-		if (mainContent.scrollTop > 0 || e.touches.length !== 1 ||
+		const scrollTop = window.scrollY || document.documentElement.scrollTop || mainContent.scrollTop;
+		if (scrollTop > 0 || e.touches.length !== 1 ||
 			e.target.closest('.card-tools, .scanner-shell, [role="dialog"], [role="slider"], button, a, input, select, textarea, summary')) return;
 		startY = e.touches[0].clientY;
 		pulling = true;
@@ -337,7 +275,13 @@ function initSwipeToDelete(root = document) {
 					btn.innerHTML = '<span class="material-symbols-outlined" style="font-size:20px">delete</span>';
 					btn.style.cssText = 'position:absolute;right:-80px;top:0;bottom:0;width:80px;background:#ef4444;color:white;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;';
 					btn.setAttribute('aria-label', 'Remove card from vault');
+					btn.setAttribute('title', 'Remove card from vault');
+					btn.setAttribute('data-i18n-attrs', 'title aria-label');
 					btn.addEventListener('click', async () => {
+						const confirmMsg = window.RcardI18n?.t
+							? window.RcardI18n.t('Remove this card from your vault?')
+							: 'Remove this card from your vault?';
+						if (!window.confirm(confirmMsg)) return;
 						triggerHaptic(20);
 						const itemId = item.getAttribute('data-id');
 						if (itemId && typeof htmx !== 'undefined') {

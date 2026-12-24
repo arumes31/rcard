@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/handlers/settings.go: Settings, ChangePassword, DeleteAccount.
 use super::{is_htmx, no_cache, parse, render, user_id};
 use crate::{
@@ -26,7 +46,10 @@ fn with_trigger(mut res: Response, trigger: Option<&'static str>) -> Response {
 }
 
 pub async fn settings(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let mut trigger = None;
     if parts.method == Method::POST {
@@ -84,25 +107,19 @@ async fn render_settings(app: &Inner, parts: &Parts, uid: &str) -> Response {
 
 /// sharing.go UpdatePublicProfile.
 pub async fn update_public_profile(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts).filter(|u| !u.is_empty()) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let enabled = form.get("is_public_profile") == "true";
     let Some(db) = &app.db else { return internal() };
-    let found: Result<Option<String>, _> = sqlx::query_scalar("SELECT COALESCE(public_slug, '') FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await;
-    match found {
-        Ok(Some(_)) => {}
-        Ok(None) => return http_error(StatusCode::NOT_FOUND, "User not found"),
-        Err(e) => {
-            crate::log::error("Failed to load public profile settings", &[("error", &e.to_string())]);
-            return internal();
-        }
-    }
-    // The UPDATE decides atomically: a slug read above could be revoked concurrently.
-    let slug = if enabled { format!("collector-{}", hex(&rand::random::<[u8; 8]>())) } else { String::new() };
+    // The UPDATE decides atomically: a slug read earlier could be revoked concurrently.
+    let slug = if enabled { format!("collector-{}", hex::encode(rand::random::<[u8; 8]>())) } else { String::new() };
     let result = sqlx::query(
         "
 		UPDATE users
-		SET public_slug = CASE WHEN $2 THEN COALESCE(public_slug, NULLIF($1, '')) ELSE NULL END,
+		SET public_slug = CASE WHEN $2 THEN COALESCE(NULLIF(public_slug, ''), NULLIF($1, '')) ELSE NULL END,
 		    is_public_profile = $2
 		WHERE id = $3::uuid",
     )
@@ -122,13 +139,12 @@ pub async fn update_public_profile(State(app): State<App>, req: Request) -> Resp
     with_trigger(render_settings(&app, &parts, &uid).await, Some(r#"{"notify": {"msg": "Public profile updated", "type": "success"}}"#))
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 pub async fn change_password(State(app): State<App>, req: Request) -> Response {
     let ip = client_ip(&req);
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts).filter(|u| !u.is_empty()) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let (current, new, confirm) = (form.get("current_password"), form.get("new_password"), form.get("confirm_password"));
     if current.is_empty() || new.is_empty() || confirm.is_empty() {
@@ -145,26 +161,20 @@ pub async fn change_password(State(app): State<App>, req: Request) -> Response {
         return http_error(StatusCode::TOO_MANY_REQUESTS, "Too many failed login attempts. Try again later.");
     }
     let Some(db) = &app.db else { return internal() };
-    let mut tx = match db.begin().await {
-        Ok(t) => t,
-        Err(e) => {
-            crate::log::error("Failed to begin password change", &[("error", &e.to_string())]);
-            return internal();
-        }
-    };
-    // FOR UPDATE: two concurrent changes cannot both validate the same old password.
-    let hash: Option<String> = match sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1::uuid FOR UPDATE").bind(&uid).fetch_optional(&mut *tx).await {
+    // Verify and hash outside the DB transaction so bcrypt doesn't hold a connection/row lock.
+    let hash: Option<String> = match sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await {
         Ok(h) => h,
         Err(e) => {
             crate::log::error("Failed to fetch user for password change", &[("error", &e.to_string())]);
             return internal();
         }
     };
-    let Some(hash) = hash else { return http_error(StatusCode::NOT_FOUND, "User not found") };
-    if !a::check_password(current, hash).await {
+    let Some(old_hash) = hash else { return http_error(StatusCode::NOT_FOUND, "User not found") };
+    if !a::check_password(current, old_hash.clone()).await {
         app.logins.record(&account, &ip);
         return http_error(StatusCode::UNAUTHORIZED, "Current password is incorrect");
     }
+    app.logins.reset(&account, &ip);
     let new_hash = match a::hash_password(new).await {
         Ok(h) => h,
         Err(true) => return http_error(StatusCode::BAD_REQUEST, "Password must be at most 72 bytes; non-ASCII characters may use multiple bytes"),
@@ -173,15 +183,16 @@ pub async fn change_password(State(app): State<App>, req: Request) -> Response {
             return internal();
         }
     };
-    let version: i64 = match sqlx::query_scalar(
+    let version: Option<i64> = match sqlx::query_scalar(
         "UPDATE users
 		 SET password_hash = $1, session_version = COALESCE(session_version, 0) + 1
-		 WHERE id = $2::uuid
+		 WHERE id = $2::uuid AND password_hash = $3
 		 RETURNING session_version::bigint",
     )
     .bind(&new_hash)
     .bind(&uid)
-    .fetch_one(&mut *tx)
+    .bind(&old_hash)
+    .fetch_optional(db)
     .await
     {
         Ok(v) => v,
@@ -190,10 +201,9 @@ pub async fn change_password(State(app): State<App>, req: Request) -> Response {
             return internal();
         }
     };
-    if let Err(e) = tx.commit().await {
-        crate::log::error("Failed to commit password change", &[("error", &e.to_string())]);
-        return internal();
-    }
+    let Some(version) = version else {
+        return http_error(StatusCode::UNAUTHORIZED, "Current password is incorrect");
+    };
     // Store.Get fails on an undecodable cookie (require_user already decoded it).
     let mut s = match a::read_session(&app, &parts.headers) {
         Ok(s) => s.unwrap_or_default(),
@@ -213,13 +223,29 @@ pub async fn change_password(State(app): State<App>, req: Request) -> Response {
 
 pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
     let ip = client_ip(&req);
-    let (parts, form) = parse(req, FORM_LIMIT).await;
+    let (parts, form) = match parse(req, FORM_LIMIT).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts).filter(|u| !u.is_empty()) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let account = format!("password-change:{uid}");
     if !app.logins.allowed(&account, &ip) {
         return http_error(StatusCode::TOO_MANY_REQUESTS, "Too many failed login attempts. Try again later.");
     }
     let Some(db) = &app.db else { return internal() };
+    let row: Option<(String, String)> = match sqlx::query_as("SELECT email, password_hash FROM users WHERE id = $1::uuid").bind(&uid).fetch_optional(db).await {
+        Ok(r) => r,
+        Err(e) => {
+            crate::log::error("Failed to fetch user for account deletion", &[("error", &e.to_string())]);
+            return internal();
+        }
+    };
+    let Some((email, hash)) = row else { return http_error(StatusCode::NOT_FOUND, "User not found") };
+    if !a::check_password(form.get("current_password"), hash.clone()).await {
+        app.logins.record(&account, &ip);
+        return http_error(StatusCode::UNAUTHORIZED, "Current password is incorrect");
+    }
+    app.logins.reset(&account, &ip);
     let mut tx = match db.begin().await {
         Ok(t) => t,
         Err(e) => {
@@ -227,16 +253,15 @@ pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
             return internal();
         }
     };
-    let (email, hash): (String, String) = match sqlx::query_as("SELECT email, password_hash FROM users WHERE id = $1::uuid FOR UPDATE").bind(&uid).fetch_one(&mut *tx).await {
+    let locked: Option<String> = match sqlx::query_scalar("SELECT id::text FROM users WHERE id = $1::uuid AND password_hash = $2 FOR UPDATE").bind(&uid).bind(&hash).fetch_optional(&mut *tx).await {
         Ok(r) => r,
         Err(e) => {
-            crate::log::error("Failed to fetch user for account deletion", &[("error", &e.to_string())]);
+            crate::log::error("Failed to delete account data", &[("error", &e.to_string())]);
             return internal();
         }
     };
-    if !a::check_password(form.get("current_password"), hash).await {
-        app.logins.record(&account, &ip);
-        return http_error(StatusCode::UNAUTHORIZED, "Current password is incorrect");
+    if locked.is_none() {
+        return http_error(StatusCode::NOT_FOUND, "User not found");
     }
     let statements = [
         // Published misprint reports stay, without their author.
@@ -244,7 +269,7 @@ pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
         // The email predicate removes entries from before audit metadata stopped carrying addresses.
         sqlx::query("DELETE FROM audit_logs WHERE user_id = $1 OR metadata->>'email' = $2").bind(&uid).bind(&email),
         sqlx::query("DELETE FROM price_alerts WHERE user_id = $1").bind(&uid),
-        sqlx::query("DELETE FROM users WHERE id = $1::uuid").bind(&uid),
+        sqlx::query("DELETE FROM users WHERE id = $1::uuid AND password_hash = $2").bind(&uid).bind(&hash),
     ];
     for q in statements {
         if let Err(e) = q.execute(&mut *tx).await {
@@ -254,7 +279,7 @@ pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
     }
     // Photos are only moved aside: a failed commit puts them back.
     let photos = crate::service::photos::global();
-    let restore_photos = match photos.trash_user(&uid) {
+    let mut restore_photos = match photos.trash_user_async(uid.clone()).await {
         Ok(m) => m,
         Err(e) => {
             crate::log::error("Failed to set photos aside for account deletion", &[("user_id", &uid), ("error", &e)]);
@@ -262,11 +287,12 @@ pub async fn delete_account(State(app): State<App>, req: Request) -> Response {
         }
     };
     if let Err(e) = tx.commit().await {
-        restore_photos();
+        let _ = tokio::task::spawn_blocking(move || restore_photos.restore()).await;
         crate::log::error("Failed to commit account deletion", &[("error", &e.to_string())]);
         return internal();
     }
-    if let Err(e) = photos.erase_user(&uid) {
+    restore_photos.disarm();
+    if let Err(e) = photos.erase_user_async(uid.clone()).await {
         crate::log::error("Failed to remove photos of a deleted account", &[("user_id", &uid), ("error", &e)]);
     }
     let mut s = a::read_session(&app, &parts.headers).ok().flatten().unwrap_or_default();

@@ -1,9 +1,29 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/handlers/errors.go: the misprint database.
 use super::{
     is_htmx, parse, query_get, render,
     sharing::encode_values,
     user_id,
-    wantlist::{MAX_ERROR_DESCRIPTION_RUNES, MAX_ERROR_TYPE_RUNES, parse_finite_float, text_too_long},
+    validation::{MAX_ERROR_DESCRIPTION_RUNES, MAX_ERROR_TYPE_RUNES, parse_finite_float, text_too_long},
 };
 use crate::{app::App, auth, gotmpl::V, web::http_error};
 use axum::{
@@ -121,7 +141,10 @@ pub async fn error_database(State(app): State<App>, req: Request) -> Response {
 }
 
 pub async fn submit_error(State(app): State<App>, req: Request) -> Response {
-    let (parts, form) = parse(req, 1 << 20).await;
+    let (parts, form) = match parse(req, 1 << 20).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let Some(uid) = user_id(&parts) else { return http_error(StatusCode::UNAUTHORIZED, "Unauthorized") };
     let (card_id, error_type, description) = (form.get("card_id").trim().to_string(), form.get("error_type").trim().to_string(), form.get("description").trim().to_string());
     if card_id.is_empty() || error_type.is_empty() || description.is_empty() {
@@ -131,7 +154,7 @@ pub async fn submit_error(State(app): State<App>, req: Request) -> Response {
     if let Some(msg) = text_too_long(&[("error_type", &error_type, MAX_ERROR_TYPE_RUNES), ("description", &description, MAX_ERROR_DESCRIPTION_RUNES)]) {
         return http_error(StatusCode::BAD_REQUEST, &msg);
     }
-    let Some(multiplier) = parse_finite_float(&form.get("multiplier"), 0.0, 100.0).filter(|m| *m > 0.0) else {
+    let Ok(multiplier) = parse_finite_float(&form.get("multiplier"), 0.0, 100.0).and_then(|m| if m > 0.0 { Ok(m) } else { Err("<=0".into()) }) else {
         return http_error(StatusCode::BAD_REQUEST, "multiplier must be a number between 0 and 100");
     };
     let Some(db) = &app.db else { return internal() };

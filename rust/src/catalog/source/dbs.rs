@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Go: source/dbs.go (Masters and Fusion World official sites).
 use super::onepiece_official::*;
 use super::*;
@@ -21,7 +41,8 @@ struct MastersCard {
 }
 
 fn masters_cards(doc: &Html) -> Vec<MastersCard> {
-    doc.select(&sel("dl.cardListCol"))
+    static CARD_LIST: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("dl.cardListCol"));
+    doc.select(&CARD_LIST)
         .map(|card| MastersCard {
             number: first_text(card, "dt.cardNumber"),
             name: first_text(card, "dd.cardName"),
@@ -132,7 +153,8 @@ pub(super) struct CardItem {
 }
 
 pub(super) fn card_items(doc: &Html) -> Vec<CardItem> {
-    doc.select(&sel("li.cardItem"))
+    static CARD_ITEM: std::sync::LazyLock<scraper::Selector> = std::sync::LazyLock::new(|| sel("li.cardItem"));
+    doc.select(&CARD_ITEM)
         .map(|card| {
             let mut image_path = first_attr(card, "img", "data-src");
             if image_path.is_empty() {

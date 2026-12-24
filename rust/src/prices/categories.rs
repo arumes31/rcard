@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service/price_categories.go plus the TCGCSV category tables of
 //! price_bulk.go. No crate dependencies: bin/pricegaps includes this file by path.
 
@@ -37,6 +57,7 @@ pub const TCGPLAYER_LANGUAGE_CATEGORIES: &[(&str, &[&str], i64)] = &[("pokemon",
 
 /// PriceCategory.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(dead_code)] // used by bin/pricegaps
 pub struct PriceCategory {
     pub game: String,
     pub languages: Vec<String>,
@@ -44,6 +65,7 @@ pub struct PriceCategory {
 }
 
 /// PriceCategories: every category, sorted by game, languages, category.
+#[allow(dead_code)] // used by bin/pricegaps
 pub fn price_categories() -> Vec<PriceCategory> {
     let mut out: Vec<PriceCategory> = TCGPLAYER_PRICE_CATEGORIES.iter().map(|(g, c)| PriceCategory { game: g.to_string(), languages: Vec::new(), category: *c }).collect();
     for (g, l, c) in TCGPLAYER_LANGUAGE_CATEGORIES {
@@ -54,10 +76,12 @@ pub fn price_categories() -> Vec<PriceCategory> {
 }
 
 /// HasMarketPriceSource.
-#[allow(dead_code)] // used by the card views once they are ported
 pub fn has_market_price_source(game: &str) -> bool {
     let n = game.trim().to_lowercase();
-    n == "magic" || n == "yugioh" || price_categories().iter().any(|c| c.game == n)
+    n == "magic"
+        || n == "yugioh"
+        || TCGPLAYER_PRICE_CATEGORIES.iter().any(|(g, _)| *g == n)
+        || TCGPLAYER_LANGUAGE_CATEGORIES.iter().any(|(g, _, _)| *g == n)
 }
 
 #[cfg(test)]

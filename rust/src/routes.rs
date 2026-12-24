@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! Health and static routes; ports cmd/rcard/health.go and static.go.
 use axum::{
     Router,
@@ -17,7 +37,7 @@ pub fn router(app: App) -> Router {
     use crate::{auth as a, csrf, handlers as h};
     use axum::middleware::{from_fn, from_fn_with_state as with};
     let csrf_layer = || with(app.csrf.clone(), csrf::protect);
-    let np = || h::not_ported;
+    let scan_csrf_layer = with(app.csrf.with_limit(20 << 20), csrf::protect);
 
     // Public web routes (CSRF + 1 MB forms).
     let public = Router::new()
@@ -67,12 +87,12 @@ pub fn router(app: App) -> Router {
 
     let web = public.merge(protected).route_layer(csrf_layer());
 
-    // Scan and price APIs: 401 instead of a redirect, scan limits, then CSRF.
+    // Scan and price APIs: 401 instead of a redirect, scan limits, slot cap, then CSRF (20 MiB).
     let scan = Router::new()
         .route("/api/scan", post(h::scan::api_scan))
-        .route_layer(csrf_layer())
-        .route_layer(from_fn(h::scan::max_bytes))
+        .route_layer(scan_csrf_layer)
         .route_layer(from_fn(h::scan::concurrent_limit))
+        .route_layer(from_fn(h::scan::max_bytes))
         .route_layer(with(app.clone(), a::scan_rate_limit))
         .route_layer(with(app.clone(), a::require_api_user));
     let price = Router::new().route("/api/cards/price", get(h::price::api_card_price)).route_layer(csrf_layer()).route_layer(with(app.clone(), a::require_api_user));
@@ -90,7 +110,7 @@ pub fn router(app: App) -> Router {
         .method_not_allowed_fallback(|| async { crate::web::http_error(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed") })
         .with_state(app.clone())
         .layer(with(app.clone(), a::rate_limit))
-        .layer(from_fn(crate::web::security_headers))
+        .layer(with(app.clone(), crate::web::security_headers))
         .layer(with(app, crate::web::request_log))
 }
 
@@ -120,7 +140,11 @@ async fn static_file(State(s): State<App>, req: Request) -> Response {
     let (mut parts, body) = req.into_parts();
     let rest = parts.uri.path_and_query().and_then(|p| p.as_str().strip_prefix("/static")).unwrap_or("/").to_string();
     parts.uri = rest.parse().unwrap_or_default();
-    crate::web::go_404(ServeDir::new(&s.static_dir).oneshot(Request::from_parts(parts, body)).await.into_response())
+    let res = ServeDir::new(&s.static_dir).append_index_html_on_directories(false).oneshot(Request::from_parts(parts, body)).await.into_response();
+    if res.status().is_redirection() {
+        return crate::web::not_found();
+    }
+    crate::web::go_404(res)
 }
 
 async fn manifest(State(s): State<App>) -> Response {

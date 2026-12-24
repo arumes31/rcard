@@ -1,3 +1,23 @@
+// Copyright (c) 2026 arumes31
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 //! internal/service/price.go: the TCGplayer (headless Chromium) and Cardmarket
 //! (HTTP + HTML) scrapers behind the "*" price chain, and their helpers.
 use super::{Kind, PriceError, normalize_game, parse_price, query_escape};
@@ -24,15 +44,15 @@ pub fn parse_cardmarket_price(text: &str) -> Result<f64, String> {
 }
 
 fn is_german_thousands_dot(s: &str) -> bool {
-    let b = s.as_bytes();
-    let digits = |x: &[u8]| x.iter().all(u8::is_ascii_digit);
-    (0..b.len()).any(|i| {
-        if b[i] != b'.' {
-            return false;
-        }
-        let rest = &b[i + 1..];
-        (rest.len() == 3 && digits(rest)) || (rest.len() > 3 && digits(&rest[..3]) && (rest[3] == b'.' || rest[3] == b','))
-    })
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    let first = parts[0];
+    if first.is_empty() || first.len() > 3 || first.starts_with('0') || !first.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    parts[1..].iter().all(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// cardmarketProductURL: cards without a set fall back to the search page.
@@ -91,6 +111,8 @@ pub fn tcgplayer_product(game: &str) -> Result<&'static str, String> {
 }
 
 /// applyConditionMultiplier (every PriceClient's ApplyMultiplier): None = the default table.
+/// No caller applies it today (as in Go); kept with its tests.
+#[cfg(test)]
 pub fn apply_condition_multiplier(price: f64, condition: &str, multipliers: Option<&[(&str, f64)]>) -> f64 {
     const DEFAULT: &[(&str, f64)] = &[("NM", 1.0), ("LP", 0.9), ("MP", 0.7), ("HP", 0.5), ("DMG", 0.3)];
     match multipliers.unwrap_or(DEFAULT).iter().find(|(c, _)| *c == condition) {
@@ -119,8 +141,8 @@ static CM_HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::bu
 /// a Cardmarket request that is still pending when it passes (Go checks ctx.Err()).
 pub async fn fetch(card: &Card, deadline: Option<tokio::time::Instant>) -> Result<(f64, f64), PriceError> {
     let tcg = match deadline {
-        Some(d) => tokio::time::timeout_at(d, TCGPLAYER.scrape(card)).await.unwrap_or_else(|_| Err(PriceError::deadline())),
-        None => TCGPLAYER.scrape(card).await,
+        Some(d) => tokio::time::timeout_at(d, TCGPLAYER.scrape(card, deadline)).await.unwrap_or_else(|_| Err(PriceError::deadline())),
+        None => TCGPLAYER.scrape(card, None).await,
     };
     let (usd, tcg_err) = match tcg {
         Ok(p) => (p, None),
@@ -202,12 +224,14 @@ impl Cardmarket {
 
     /// ScrapeWithRetryContext: a 429 backs off 5 s, 10 s, 15 s and retries.
     pub async fn scrape_with_retry(&self, card: &Card, mut max_retries: i64) -> Result<f64, PriceError> {
+        let mut attempt = 0u64;
         loop {
             let (res, got429) = self.attempt(card).await;
             if !(got429 && max_retries > 0) {
                 return res;
             }
-            let backoff = Duration::from_secs(5 * (4 - max_retries).max(0) as u64);
+            attempt += 1;
+            let backoff = Duration::from_secs(5 * attempt);
             log::warn("CardmarketScraper: Rate limited, backing off before retry", &[("card", &card.name), ("backoff", &log::go_duration(backoff)), ("retries_left", &(max_retries - 1).to_string())]);
             tokio::time::sleep(backoff).await;
             max_retries -= 1;
@@ -267,25 +291,34 @@ impl Cardmarket {
             return (Err(err), got429);
         }
         let is_html = res.headers().get("Content-Type").and_then(|v| v.to_str().ok()).is_some_and(|c| c.to_ascii_lowercase().contains("html"));
-        let body = match res.text().await {
+        const MAX_HTML_BYTES: usize = 4 << 20;
+        let bytes = match super::read_limited(res, MAX_HTML_BYTES + 1).await {
+            Ok(b) if b.len() > MAX_HTML_BYTES => {
+                let e = PriceError::other("cardmarket: response body too large");
+                visit_failed(&e.msg);
+                return (Err(e), false);
+            }
             Ok(b) => b,
             Err(e) => {
-                let e = e.to_string();
-                visit_failed(&e);
-                return (Err(PriceError::other(e)), false);
+                visit_failed(&e.msg);
+                return (Err(e), false);
             }
         };
+        let body = String::from_utf8_lossy(&bytes);
         let (mut eur, mut found, mut scrape_err) = (0.0, false, None);
         if is_html {
+            static PRICE_SEL: LazyLock<scraper::Selector> = LazyLock::new(|| scraper::Selector::parse(".price-container .color-primary").expect("selector"));
             let doc = scraper::Html::parse_document(&body);
-            let sel = scraper::Selector::parse(".price-container .color-primary").expect("selector");
-            for el in doc.select(&sel) {
+            for el in doc.select(&PRICE_SEL) {
                 let text: String = el.text().collect();
                 match parse_cardmarket_price(&text) {
-                    Ok(p) => {
+                    Ok(p) if p > 0.0 => {
                         eur = p;
                         found = true;
+                        scrape_err = None;
+                        break;
                     }
+                    Ok(_) => {}
                     Err(e) => {
                         log::error("CardmarketScraper: Failed to parse price", &[("text", &text), ("error", &e)]);
                         scrape_err = Some(PriceError::other(e));
@@ -339,11 +372,16 @@ fn cdp(e: impl std::fmt::Display) -> PriceError {
     PriceError::other(e.to_string())
 }
 
+/// Retires the shared Chromium process on application shutdown.
+pub async fn shutdown() {
+    TCGPLAYER.retire().await;
+}
+
 /// chromedp's DefaultExecAllocatorOptions (chromiumoxide adds the rest of them by
 /// default); --no-sandbox only as root, like chromedp.
 async fn launch() -> Result<Browser, PriceError> {
     // chromiumoxide ignores certificate errors by default; chromedp does not.
-    let mut builder = BrowserConfig::builder().respect_https_errors();
+    let mut builder = BrowserConfig::builder().respect_https_errors().arg("--disable-dev-shm-usage");
     if running_as_root() {
         builder = builder.no_sandbox();
     }
@@ -366,7 +404,7 @@ fn running_as_root() -> bool {
 impl TcgPlayer {
     /// ScrapeContext. The work runs in its own task so a cancelled caller cannot leak
     /// the tab: the task always closes it and holds the slot until then.
-    pub async fn scrape(&'static self, card: &Card) -> Result<f64, PriceError> {
+    pub async fn scrape(&'static self, card: &Card, caller_deadline: Option<tokio::time::Instant>) -> Result<f64, PriceError> {
         let product = tcgplayer_product(&card.game).map_err(PriceError::other)?;
         let card = card.clone();
         // The permit is taken in the caller's future, so a caller that times out while
@@ -374,18 +412,23 @@ impl TcgPlayer {
         let slot = self.slots.acquire().await.expect("semaphore is never closed");
         tokio::spawn(async move {
             let _slot = slot;
-            self.scrape_owned(product, &card).await
+            self.scrape_owned(product, &card, caller_deadline).await
         }).await.unwrap_or_else(|e| Err(PriceError::other(e.to_string())))
     }
 
     async fn retire(&self) {
         if let Some(mut b) = self.browser.lock().await.take() {
-            let _ = b.close().await;
+            let closed = tokio::time::timeout(Duration::from_secs(5), b.close()).await;
+            if !matches!(closed, Ok(Ok(_))) {
+                let _ = b.kill().await;
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(5), b.wait()).await;
         }
     }
 
-    async fn scrape_owned(&self, product: &str, card: &Card) -> Result<f64, PriceError> {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    async fn scrape_owned(&self, product: &str, card: &Card, caller_deadline: Option<tokio::time::Instant>) -> Result<f64, PriceError> {
+        let max_deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        let deadline = caller_deadline.map_or(max_deadline, |d| d.min(max_deadline));
         let page = tokio::time::timeout_at(deadline, async {
             let mut browser = self.browser.lock().await;
             if browser.is_none() {
@@ -398,7 +441,7 @@ impl TcgPlayer {
         let res = match page {
             Ok(page) => {
                 let res = tokio::time::timeout_at(deadline, scrape_market_price(&page, product, card)).await.unwrap_or_else(|_| Err(PriceError::deadline()));
-                if page.close().await.is_err() {
+                if !matches!(tokio::time::timeout(Duration::from_secs(5), page.close()).await, Ok(Ok(_))) {
                     // The tab may still be open: retire the browser, keep a price already read.
                     self.retire().await;
                 }
@@ -605,5 +648,14 @@ mod tests {
         let err = join_errors(&errs);
         assert_eq!(join_errors(&[PriceError::new(Kind::Blocked, "b"), PriceError::other("x")]).kind, Kind::Blocked);
         assert_eq!((err.kind, err.msg.as_str()), (Kind::Cancelled, "b\ncontext deadline exceeded"));
+    }
+
+    #[test]
+    fn german_thousands_dot_rejects_malformed_decimals() {
+        assert!(is_german_thousands_dot("1.234"));
+        assert!(is_german_thousands_dot("12.345.678"));
+        assert!(!is_german_thousands_dot("0.123"));
+        assert!(!is_german_thousands_dot("1234.567"));
+        assert!(!is_german_thousands_dot("1.23"));
     }
 }
