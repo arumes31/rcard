@@ -181,7 +181,7 @@ fn mobile_adaptation_offline_retry_remains_reachable() {
                     b.wait_visible("main").await?;
                     b.run(&FONT.replace("'font-size', '{}px', 'important'", &format!("'font-size','{size}px','important'"))).await?;
                     touch_drag(&b, 100.0, 620.0, 220.0).await?;
-                    b.poll_for("(() => {const button=document.querySelector('main button'), box=button.getBoundingClientRect(); const hit=document.elementFromPoint((box.left+box.right)/2,(box.top+box.bottom)/2); return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth && box.width >= 44 && box.height >= 44 && !!hit && button.contains(hit)})()", Duration::from_secs(3)).await
+                    b.poll_for("(() => {const button=document.querySelector('main .retry'), box=button.getBoundingClientRect(); const hit=document.elementFromPoint((box.left+box.right)/2,(box.top+box.bottom)/2); return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth && box.width >= 44 && box.height >= 44 && !!hit && button.contains(hit)})()", Duration::from_secs(3)).await
                 }
                 .await;
                 r.unwrap_or_else(|e| panic!("width-{width}/font-{size}: offline Retry is not reachable after page scrolling: {e}"));
