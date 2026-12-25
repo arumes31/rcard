@@ -86,12 +86,20 @@ Dump the database in custom format, encrypt it, and store it off the host with
 access limited to operators (the dump holds password hashes and private notes):
 
 ```sh
-docker exec pokget_db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > rcard-$(date +%F).dump
-age -r <recipient> -o rcard-$(date +%F).dump.age rcard-$(date +%F).dump && rm rcard-$(date +%F).dump
+f=rcard-$(date +%F).dump
+docker exec pokget_db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$f" \
+  && age -r <recipient> -o "$f.age" "$f" && rm "$f" || { rm -f "$f" "$f.age"; echo "backup failed" >&2; }
 ```
 
-Restore into an empty database with `pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists`,
-then start the app. Back up `data/catalog-images` and the session key with it. CI's
+Restore with the app stopped (`docker compose stop pokget_app`), then start it again:
+
+```sh
+age -d -i <identity-file> rcard-<date>.dump.age > rcard.dump
+docker exec -i pokget_db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --exit-on-error' < rcard.dump
+rm rcard.dump && docker compose start pokget_app
+```
+
+Start the app only if both commands succeeded. Back up `data/card-photos` (uploaded scans, `PORTFOLIO_PHOTO_STORE`), `data/catalog-images` and the session key with it, and restore them alongside the database. CI's
 `container-smoke` job runs the same dump/restore round trip on every change.
 
 ### Local-only text model
