@@ -261,6 +261,19 @@ impl Limiters {
     }
 }
 
+#[cfg(test)]
+mod retry_after_tests {
+    use super::Limiters;
+
+    #[test]
+    fn retry_after_covers_slow_refill() {
+        let l = |rate| Limiters { rate, burst: 1.0, state: std::sync::Mutex::new(super::LimitersState { map: Default::default(), last_sweep: std::time::Instant::now() }) };
+        assert_eq!(l(0.1).retry_after(30), 30);
+        assert_eq!(l(0.01).retry_after(30), 100);
+        assert_eq!(l(0.2).retry_after(5), 5);
+    }
+}
+
 pub struct RateLimits {
     pub global: Limiters,
     pub scan: Limiters,
@@ -302,12 +315,19 @@ pub fn client_ip(req: &Request) -> String {
     limiter_key(&client_addr(req))
 }
 
-fn too_many(retry: Option<&'static str>) -> Response {
+fn too_many(retry: Option<u64>) -> Response {
     let mut res = http_error(StatusCode::TOO_MANY_REQUESTS, "Too Many Requests");
     if let Some(r) = retry {
-        res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static(r));
+        res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(r));
     }
     res
+}
+
+impl Limiters {
+    /// Seconds until an empty bucket holds a token again, never below `floor`.
+    fn retry_after(&self, floor: u64) -> u64 {
+        ((1.0 / self.rate).ceil() as u64).max(floor)
+    }
 }
 
 pub async fn rate_limit(State(app): State<App>, req: Request, next: Next) -> Response {
@@ -328,7 +348,7 @@ pub async fn scan_rate_limit(State(app): State<App>, req: Request, next: Next) -
     let ip = client_addr(&req);
     if !app.limits.scan.allow(&limiter_key(&ip)) {
         crate::log::warn("auth: scan rate limit exceeded", &[("ip", &ip)]);
-        return too_many(Some("5"));
+        return too_many(Some(app.limits.scan.retry_after(5)));
     }
     next.run(req).await
 }
@@ -337,7 +357,7 @@ pub async fn auth_rate_limit(State(app): State<App>, req: Request, next: Next) -
     let ip = client_addr(&req);
     if !app.limits.auth.allow(&limiter_key(&ip)) {
         crate::log::warn("auth: auth endpoint rate limit exceeded", &[("ip", &ip), ("path", req.uri().path())]);
-        return too_many(Some("30"));
+        return too_many(Some(app.limits.auth.retry_after(30)));
     }
     next.run(req).await
 }

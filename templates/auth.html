@@ -19,14 +19,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Rcard">
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v={{ .BuildVersion }}', { scope: '/' })
-                    .catch((error) => console.warn('Service worker registration failed', error));
-            });
-        }
-    </script>
+    <script src="/static/js/sw-register.js?v={{ .BuildVersion }}"></script>
 </head>
 
 <body class="auth-page">

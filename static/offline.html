@@ -16,10 +16,10 @@
     img { width: 4rem; height: 4rem; object-fit: contain; }
     h1 { margin: 1rem 0 .5rem; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; color: #ffffff; }
     p { margin: 0 auto 1.5rem; max-width: 22rem; color: var(--muted); line-height: 1.6; font-size: 0.875rem; }
-    button { min-height: 3rem; max-width: 100%; padding: .75rem 1.5rem; border: 1px solid rgba(239, 68, 68, 0.6); border-radius: .75rem; color: white; background: #dc2626; font: inherit; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: 0.04em; box-shadow: 0 0 16px rgba(239, 68, 68, 0.4); transition: transform 0.15s, background-color 0.15s, box-shadow 0.15s; }
-    button:hover { background: #b91c1c; box-shadow: 0 0 24px rgba(239, 68, 68, 0.65); }
-    button:active { transform: scale(0.98); }
-    button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+    .retry { display: inline-block; text-decoration: none; min-height: 3rem; max-width: 100%; padding: .75rem 1.5rem; border: 1px solid rgba(239, 68, 68, 0.6); border-radius: .75rem; color: white; background: #dc2626; font: inherit; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: 0.04em; box-shadow: 0 0 16px rgba(239, 68, 68, 0.4); transition: transform 0.15s, background-color 0.15s, box-shadow 0.15s; }
+    .retry:hover { background: #b91c1c; box-shadow: 0 0 24px rgba(239, 68, 68, 0.65); }
+    .retry:active { transform: scale(0.98); }
+    .retry:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
     ::selection { color: #ffffff; background: rgba(239, 68, 68, 0.4); }
   </style>
 </head>
@@ -28,7 +28,7 @@
     <img data-i18n-attrs="alt" src="/static/img/logo-128.webp" alt="Rcard">
     <h1 data-i18n>You’re offline</h1>
     <p data-i18n>Rcard keeps the app shell available, but scanning and your private vault need a network connection.</p>
-    <button data-i18n type="button" onclick="location.reload()">Try again</button>
+    <a data-i18n class="retry" href="">Try again</a>
   </main>
 </body>
 </html>

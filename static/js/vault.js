@@ -336,3 +336,17 @@ function initSwipeToDelete(root = document) {
 		}, { passive: true });
 	});
 }
+
+function openEditModalFromButton(button) {
+    window.dispatchEvent(new CustomEvent('open-edit-modal', {
+        detail: {
+            id: button.dataset.id,
+            notes: button.dataset.notes,
+            price: button.dataset.price,
+            grade: button.dataset.grade,
+            isPublic: button.dataset.public === 'true',
+            binderId: button.dataset.binderId,
+            trigger: button
+        }
+    }));
+}

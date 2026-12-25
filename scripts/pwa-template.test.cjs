@@ -47,7 +47,10 @@ test('PWA uses one root-scoped worker and a non-sensitive offline fallback', () 
   const worker = read('static/js/sw.js');
   const offline = read('static/offline.html');
 
-  assert.match(index, /register\('\/sw\.js\?v=\{\{ \.BuildVersion \}\}', \{ scope: '\/' \}\)/);
+  const register = read('static/js/sw-register.js');
+  assert.match(index, /<script src="\/static\/js\/sw-register\.js\?v=\{\{ \.BuildVersion \}\}"><\/script>/);
+  assert.match(register, /register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/' \}\)/);
+  assert.match(register, /document\.currentScript\.src\)\.searchParams\.get\('v'\)/);
   assert.match(worker, /new URL\(self\.location\.href\)\.searchParams\.get\('v'\)/);
   assert.match(worker, /CACHE_NAME = `\$\{CACHE_PREFIX\}shell-v\$\{BUILD_VERSION\}`/);
   assert.match(worker, /cache: 'reload'/);
