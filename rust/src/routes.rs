@@ -44,7 +44,7 @@ pub fn router(app: App) -> Router {
         .route("/", get(h::pages::index).route_layer(with(app.clone(), a::require_user)))
         .route("/auth", get(h::auth::auth_page))
         .route("/auth/register", post(h::auth::register).route_layer(with(app.clone(), a::auth_rate_limit)))
-        .route("/auth/login", post(h::auth::login))
+        .route("/auth/login", post(h::auth::login).route_layer(with(app.clone(), a::auth_rate_limit)))
         .route("/auth/resend", post(h::auth::resend).route_layer(with(app.clone(), a::auth_rate_limit)))
         .route("/auth/confirm", get(h::auth::confirm_page).merge(post(h::auth::confirm).route_layer(with(app.clone(), a::auth_rate_limit))))
         .route("/auth/logout", post(h::auth::logout))
