@@ -80,6 +80,20 @@ Keep database backups,
 the session key, and any required stored assets together. `docker compose down -v`
 removes named volumes; avoid it for routine upgrades. No database reset is needed to change detection settings.
 
+### Backups
+
+Dump the database in custom format, encrypt it, and store it off the host with
+access limited to operators (the dump holds password hashes and private notes):
+
+```sh
+docker exec pokget_db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > rcard-$(date +%F).dump
+age -r <recipient> -o rcard-$(date +%F).dump.age rcard-$(date +%F).dump && rm rcard-$(date +%F).dump
+```
+
+Restore into an empty database with `pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists`,
+then start the app. Back up `data/catalog-images` and the session key with it. CI's
+`container-smoke` job runs the same dump/restore round trip on every change.
+
 ### Local-only text model
 
 The Compose files no longer ship an Ollama service. Keep `LLM_BASE_URL=` empty and
