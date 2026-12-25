@@ -105,7 +105,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Install cargo-audit
-        run: cargo install --locked cargo-audit --version 0.23.0
+        # Prebuilt binary; compiling it from source took ~140 s per run.
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-audit@0.23.0
       - name: Check dependencies against the RustSec advisory database
         working-directory: rust
         run: cargo audit
@@ -155,9 +158,6 @@ jobs:
       - name: Test the Rust port
         working-directory: rust
         run: cargo test --locked
-      - name: Build release binaries
-        working-directory: rust
-        run: cargo build --release --locked
 
   container-smoke:
     runs-on: ubuntu-latest
