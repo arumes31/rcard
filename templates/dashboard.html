@@ -93,7 +93,7 @@
                         <button data-i18n-attrs="aria-label title" type="button" class="material-symbols-outlined -mr-2 -mt-2 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-xl text-zinc-500 dark:text-zinc-400 hover:bg-red-950/50 hover:text-red-400"
                             aria-label="Edit {{ .Card.Name }}" title="Edit {{ .Card.Name }}" data-id="{{ .ID }}" data-notes="{{ .Notes }}"
                             data-price="{{ if .CustomPrice }}{{ printf "%.2f" .GetCustomPrice }}{{ end }}" data-grade="{{ .Grade }}"
-                            data-public="{{ .IsPublic }}" data-binder-id="{{ .BinderID }}" onclick="openEditModalFromButton(this)">more_horiz</button>
+                            data-public="{{ .IsPublic }}" data-binder-id="{{ .BinderID }}" @click="openEditModalFromButton($el)">more_horiz</button>
                     </div>
                     <div class="mt-3 flex items-end justify-between border-t border-red-500/25 pt-3">
                         {{ $hasPrice := or (and (eq $.UserCurrency "EUR") .Card.PriceEURValid) (and (ne $.UserCurrency "EUR") .Card.PriceUSDValid) }}
