@@ -36,12 +36,12 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # Install runtime dependencies: Chromium for headless catalog scraping.
 # Bump the date to rebuild this layer: a cached one keeps packages that have
 # security fixes in the Alpine repository, and the image scan then fails.
-ARG APK_REFRESH=2026-12-11
+ARG APK_REFRESH=2027-01-02
 RUN echo "apk refresh ${APK_REFRESH}" && apk add --no-cache \
     libcrypto3 \
     libssl3 \
     chromium \
-    'sqlite-libs>=3.54.1-r1' \
+    'sqlite-libs>=3.54.1-r2' \
     nss \
     freetype \
     harfbuzz \
